@@ -168,7 +168,7 @@
                 </div>
             </div>
             <div class="api-cta">
-                <p>Start the server: <code>v-star serve --port=8080</code></p>
+                <p>Start the server: <code>go run ./examples/server</code></p>
             </div>
         </div>
     </section>
@@ -269,7 +269,6 @@
                         <li>v-star discount factor (v* = (1+j) × v)</li>
                         <li>Parallel CSV parser with streaming</li>
                         <li>CensusRecord parsing and valuation</li>
-                        <li>CLI with subcommands</li>
                     </ul>
                 </div>
                 <div class="roadmap-phase">
@@ -390,7 +389,6 @@
                                 <li>Annuity-certain (immediate & due)</li>
                                 <li>Parallel CSV streaming with chunked processing</li>
                                 <li>CensusRecord parsing from CSV</li>
-                                <li>CLI with read, montecarlo, and bench subcommands</li>
                                 <li>Present value calculation (standard and v-star)</li>
                             </ul>
                         </div>
@@ -411,12 +409,6 @@
                     <h3>Install</h3>
                     <div class="code-block">
                         <code>go get github.com/lubasinkal/v-star</code>
-                    </div>
-                </div>
-                <div class="gs-card">
-                    <h3>Quick CLI</h3>
-                    <div class="code-block">
-                        <code>go build ./cmd/v-star<br>./v-star -i 0.05 -j 0.02</code>
                     </div>
                 </div>
                 <div class="gs-card">

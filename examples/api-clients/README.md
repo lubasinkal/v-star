@@ -6,7 +6,7 @@ from common languages. Each uses only standard HTTP libraries for that language.
 Start the server:
 
 ```bash
-v-star serve --port=8080
+go run ./examples/server
 ```
 
 Then run any example:

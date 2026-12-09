@@ -15,3 +15,10 @@ func ExampleNewCommutation() {
 	// a65 = 10.4961
 	// P40 = 0.01595
 }
+
+func ExampleJointLife() {
+	tbl, _ := mortality.TableFromLaw("dm", mortality.DeMoivre{Omega: 100}, 100)
+	j, _ := mortality.NewJointLife(tbl, tbl, 60, 70, 0.03)
+	fmt.Printf("both alive after 10y = %.4f\n", j.JointSurvival(10))
+	// Output: both alive after 10y = 0.5000
+}
