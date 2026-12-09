@@ -28,7 +28,6 @@ go vet ./...
 ## Project Structure
 
 ```
-cmd/v-star/         # CLI application
 cmd/generate/       # Test data generator
 pkg/rates/          # Interest rate calculations
 pkg/mortality/      # Mortality tables

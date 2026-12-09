@@ -1,0 +1,9 @@
+name: Bug report
+description: Wrong result, panic, or unexpected behaviour
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What happened, description: Include a minimal Go snippet and expected value with its source (textbook, table, other tool)}
+    validations: {required: true}
+  - type: input
+    attributes: {label: v-star and Go versions}

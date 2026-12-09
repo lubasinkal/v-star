@@ -27,6 +27,11 @@ The "show to employers / put on CV" version.
 - "Used by" section starter in README
 - Tag v1.0.0 + announce on r/actuary, LinkedIn, Go subreddit
 
+## Done on main (unreleased)
+- Commutation functions, Gompertz/Makeham/de Moivre laws, joint-life, select-and-ultimate tables
+- `claims` (chain-ladder, Bornhuetter–Ferguson), `credibility` (limited fluctuation, Bühlmann–Straub)
+- CLI and Zig port removed; library-only
+
 ## v1.1.0 — Advanced Life Models (Late June / Early July 2026)
 - Markov chain models (disability, multiple decrements, termination)
 - Credibility theory (Bühlmann, Bühlmann-Straub)
@@ -53,25 +58,16 @@ The "show to employers / put on CV" version.
 - P&L / OCI statement projection per cohort
 - Distinction between onerous and profitable contracts
 
-## v2.1.0 — Zig as Primary Engine (Q4 2026)
-- Complete Zig port passes the full Go test suite (already mirrored)
-- Zig exposes C ABI: one shared library callable from any language
-- Go becomes the CLI/shim; Zig is the computation kernel
-- WASM compile target: run policy illustrations in-browser
-- Python/R/Excel bindings via the C ABI (no HTTP dependency)
-
-## v3.0.0 — Ecosystem & Ubiquity (2027)
-- `vstar-py` on PyPI (thin CFFI wrapper → C ABI, + pandas integration)
-- `vstar-wasm` NPM package (browser-based policy illustration widget)
-- Plugin system for custom cashflow logic (no-compile for Go, comptime for Zig)
-- Public benchmark repo + GitHub Pages "try it live"
-- Excel add-in via the C ABI (XLL)
+## v2.1.0 — Reach (Q4 2026)
+- Mack standard errors and ODP bootstrap for `claims`
+- Optional WASM build of the pure-Go packages for in-browser illustrations
+- Public benchmark and worked-examples repo
 
 ---
 
 **Guiding principles**
-- 1–3 weekends per version max
+- v-star is a library: no CLI, no binary releases
 - Zero external dependencies forever (Go std lib only)
-- Performance first: keep the 360M rows/sec streaming and sub-second Monte Carlo as selling points
+- Simple, readable code that a Go beginner can follow
+- Every formula documented in comments and tested against a textbook value or identity
 - Focus on what actuaries actually run daily: valuations, reserves, stochastic risk
-- The Zig port isn't a rewrite — it's the deployment target. C ABI + WASM = everywhere

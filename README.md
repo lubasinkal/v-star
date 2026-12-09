@@ -1,47 +1,40 @@
-# v-star: The Actuarial Engine That Doesn't Suck
+# v-star
 
-**Your calculations just got millions of times faster.**
-
-Ever tried to run a valuation on a million-policy census? Watched Excel freeze, crash, or take hours? v-star is the answer. Built in Go — an actually fast language compared to R, Python, or VBA — it handles massive datasets and calculations in milliseconds while your coffee is still hot.
-
-![CI](https://github.com/lubasinkal/v-star/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/lubasinkal/v-star/actions/workflows/ci.yml/badge.svg)](https://github.com/lubasinkal/v-star/actions)
+[![Go Reference](https://pkg.go.dev/badge/github.com/lubasinkal/v-star.svg)](https://pkg.go.dev/github.com/lubasinkal/v-star)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
----
+A fast, zero-dependency actuarial library for Go. Standard library only, Go 1.24+.
 
-## The Story
+```
+go get github.com/lubasinkal/v-star@latest
+```
 
-Actuarial science grad. Tired of:
+## Quickstart
 
-- Excel crashing on big files
-- VBA scripts that nobody understands
-- Python code that felt slow (still better than VBA)
-- Proprietary tools where you can't see the math
-- Waiting to get accepted for a job
+```go
+tbl, _ := mortality.TableFromLaw("makeham", mortality.Makeham{A: 0.0007, B: 0.00005, C: 1.1}, 110)
+c, _ := mortality.NewCommutation(tbl, 0.04)
+fmt.Println(c.WholeLifeAnnuityDue(65), c.WholeLifePremium(40))
+```
 
-So I built v-star. Zero dependencies. All the actuarial stuff a gradute would think you'd need. Fast enough to make your laptop feel like a supercomputer.
+## Packages
 
-Why the name? Comes from a joke in class: if premiums compound at rate **j** but you're discounting at **i**, the new discount factor is **v\*** = (1+j) × v. The star marks the difference.
+| Package | Provides |
+|---|---|
+| `rates` | Present value, discount factors, v\*, parallel valuation |
+| `mortality` | Tables, multiple decrements, **commutation functions**, Gompertz / Makeham / de Moivre laws |
+| `annuities` | Whole life, term, deferred annuities |
+| `reserves` | Net / gross premium, prospective, retrospective reserves |
+| `profit` | Profit testing and cashflow projection |
+| `claims` | Chain-ladder and Bornhuetter–Ferguson reserving |
+| `credibility` | Limited-fluctuation, Bühlmann–Straub |
+| `stochastic` | GBM and Vasicek Monte Carlo |
+| `risk` | VaR, CTE, expected shortfall |
+| `reader` / `writer` | Streaming CSV/JSON census I/O |
+| `server` | Optional embeddable HTTP handler (`Server.Handler()`) |
 
----
-
-## What Can It Do?
-
-| Feature | What it means for you |
-|---------|----------------------|
-| **Present Value** | Standard & v\* discount factors — the core of everything |
-| **Annuities** | Whole life, term, deferred — with real mortality tables |
-| **Reserves** | Net premium, gross premium, prospective, retrospective |
-| **Monte Carlo** | GBM + Vasicek mean-reverting models. 100k paths in ~27ms |
-| **Risk Measures** | VaR, CTE, Expected Shortfall, confidence intervals |
-| **Multiple Decrements** | Combine death, lapse, disability into a single table |
-| **Big CSV Streaming** | Stream millions of rows without blowing up your RAM |
-| **HTTP API** | Call from Python, R, Excel via REST endpoints |
-| **Zero Dependencies** | Standard library only. No pip, no npm, no version hell |
-
-**New:** Core interfaces added — `PathGenerator` (stochastic), `ContingencyCalculator` (annuities), `RecordWriter` (writer). Stream from any `io.Reader` via `StreamCensusFromReader`. `JSONRecord`/`CSVRecord` unified into `Record` type. `MortalityTable` now includes `Ex()` and `Lx()`. Parallel Monte Carlo (2.2× faster at 1M paths × 180 steps).
-
----
+`v-star` is a library only: the CLI was removed in favour of a focused API. Correctness is checked against published references (e.g. the Taylor–Ashe triangle) and algebraic identities (A_x = 1 − d·ä_x).
 
 ## Speed
 
@@ -75,32 +68,6 @@ Benchmarked on an Intel i5-8250U laptop (1.6-3.4 GHz, 8 cores, NVMe SSD). Plugge
 | **v-star** | **27ms** | ✓ (with confidence intervals) |
 | Python/Numpy | ~2s | ✓ |
 | R | ~5s | ✓ |
-
----
-
-## Quick Start
-
-```bash
-# Install
-go get github.com/lubasinkal/v-star
-
-# Run examples
-go run ./examples/quickstart              # PV and duration
-go run ./examples/monte_carlo_risk       # Monte Carlo + VaR
-go run ./examples/csv_valuation           # Big CSV processing
-
-# Build CLI
-go build -o v-star ./cmd/v-star
-
-# Process a policy CSV
-./v-star read policies.csv --benchmark
-
-# Run Monte Carlo
-./v-star montecarlo --paths=100000 --steps=10
-
-# Start HTTP server
-./v-star serve
-```
 
 ---
 
@@ -241,38 +208,13 @@ func main() {
 
 ---
 
-## CLI
-
-```bash
-# Calculate discount factors
-./v-star -i 0.05 -j 0.02
-
-# Process a policy CSV
-./v-star read policies.csv --benchmark
-./v-star read policies.csv --table=mortality.csv --output=json
-./v-star read policies.csv --output=csv --limit=10000
-./v-star read policies.csv --output=report
-./v-star read policies.csv --interest=0.04 --header=true
-
-# Run Monte Carlo
-./v-star montecarlo --paths=100000 --steps=10 --seed=42
-./v-star montecarlo --paths=1000000 --steps=180 --workers=8 --drift=0.03 --volatility=0.20
-
-# Run benchmark suite
-./v-star bench
-
-# Start HTTP server
-./v-star serve --port=8080
-```
-
----
-
 ## HTTP API
 
-Start the server:
+Embed the handler in your own program:
 
-```bash
-./v-star serve --port=8080
+```go
+srv := server.New(":8080")
+http.ListenAndServe(":8080", srv.Handler())
 ```
 
 All endpoints return JSON. The server includes CORS (cross-origin), request logging, and graceful shutdown on Ctrl+C.
@@ -334,37 +276,6 @@ print(resp.json())  # {"var_95": ..., "cte_95": ...}
 TypeScript, Excel VBA, Julia, Rust, etc. See
 [examples/api-clients/](./examples/api-clients/) for full examples in
 Python, R, JavaScript, TypeScript, and cURL.
-
----
-
-## Why Go?
-
-- **Speed** — Compiles to native code, no interpreter overhead. 380M PV calculations/sec
-- **Zero deps** — Standard library only. No pip, no npm, no version conflicts
-- **Readable** — Every formula is right there in the source. Audit-friendly
-- **Concurrent** — Goroutines make parallelism trivial
-- **Portable** — One binary, runs anywhere
-
----
-
-## Who's It For?
-
-| Person | Why v-star |
-|--------|------------|
-| **Actuarial student** | Learn by reading the code. Fast calculations for assignments. |
-| **Actuary** | Replace slow Excel/VBA. Process big censuses in seconds. |
-| **Analyst** | Stream big CSVs without crashing. Get results, not errors. |
-| **Developer** | Build insurance/risk tools via HTTP API from any language. |
-| **Risk manager** | Run Monte Carlo + VaR in production. Fast. |
-
----
-
-## What's Coming Next?
-
-- **v0.8.0** — Reserve methods, CensusSource interface, profit testing, Dockerfile, API freeze
-- **v1.0.0** — Stable API, 90%+ test coverage, 
-
-Full roadmap: [ROADMAP.md](./ROADMAP.md)
 
 ---
 

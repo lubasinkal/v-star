@@ -6,8 +6,7 @@ Zero-dependency actuarial engine. Go 1.26.1, stdlib only.
 `go build ./...` | `go test ./...` | `go fmt ./... && go vet ./...` (required before commits)
 
 ## Layout
-- `cmd/v-star/` — CLI entry | `cmd/generate/` — data generation
-- `pkg/` — rates, stochastic, mortality, annuities, reserves, risk, reader, writer, concurrency
+- `pkg/` — claims, credibility, rates, stochastic, mortality, annuities, reserves, risk, reader, writer, concurrency
 - `examples/` — quickstart, monte_carlo_risk, csv_valuation, python_bridge
 
 ## Conventions

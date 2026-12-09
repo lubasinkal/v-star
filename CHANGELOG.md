@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- `mortality`: commutation functions (D, N, C, M), assurances, annuities, premiums, Woolhouse m-thly annuities
+- `mortality`: Gompertz, Makeham, de Moivre laws; `TableFromLaw`, `TableFromLx`
+- `mortality`: joint-life / last-survivor / reversionary annuities, select-and-ultimate tables
+- `claims`: chain-ladder and Bornhuetter–Ferguson reserving
+- `credibility`: limited-fluctuation and Bühlmann–Straub
+- CI matrix (Go 1.24/stable × Linux/macOS/Windows), golangci-lint config, community files
+### Removed
+- CLI (`cmd/v-star`) and the Zig port; v-star is now library-only
+### Changed
+- Minimum Go version lowered to 1.24
+
+
 Notable changes to v-star. For future plans, see [ROADMAP.md](./ROADMAP.md).
 
 ## [0.9.0] - 2026-05-29
