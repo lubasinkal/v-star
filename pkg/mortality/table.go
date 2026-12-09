@@ -45,6 +45,9 @@ func NewTable(name string, qx []float64) *Table {
 	}
 	ex := make([]float64, len(lx))
 	for age := maxAge - 1; age >= 0; age-- {
+		if lx[age] == 0 {
+			continue // nobody alive at this age, so ex stays 0
+		}
 		p := lx[age+1] / lx[age]
 		ex[age] = p * (1 + ex[age+1])
 	}
