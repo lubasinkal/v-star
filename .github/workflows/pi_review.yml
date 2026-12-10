@@ -13,16 +13,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  review:
+  # Runs PR code (go test) on its own runner, with no secrets and a read-only token.
+  checks:
     # Fork PRs get no secrets, so skip them. Skip drafts.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Static checks
+        run: .github/scripts/pi_lint.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint
+          path: ${{ runner.temp }}/lint.txt
+          retention-days: 1
+
+  # Holds the secrets. Only reads files; never executes PR code.
+  review:
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lint
+          path: ${{ runner.temp }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -41,27 +74,10 @@ jobs:
           PI_THINKING: low
         run: .github/scripts/pi_review.sh
 
-      - name: Post comment
+      - name: Post comments
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          {
-            echo '<!-- pi-review -->'
-            echo '### Pi review'
-            echo
-            cat "$RUNNER_TEMP/review.md"
-            echo
-            echo "<sub>Commit ${HEAD_SHA::7}. Read-only agent review; verify before acting.</sub>"
-          } > "$RUNNER_TEMP/body.md"
-          # Update our own comment; never touch other bots' comments (they share this token's user).
-          ID=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
-                 --jq '.[] | select(.body | startswith("<!-- pi-review -->")) | .id' | head -n1 || true)
-          if [ -n "$ID" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$ID" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
-          else
-            gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
-          fi
+        run: python3 .github/scripts/pi_tools.py post "$RUNNER_TEMP"
