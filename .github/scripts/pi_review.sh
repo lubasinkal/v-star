@@ -68,6 +68,12 @@ for k in ("PR_KEY", "BASE_URL"):
     v = os.environ.get(k, "")
     if len(v) >= 8:
         s = s.replace(v, "[redacted]")
+# Model quirks seen in testing: leaked tool-call tags, and "No issues found." appended after real findings.
+import re
+s = re.sub(r"</?tool_call>", "", s)
+lines = [l for l in s.splitlines() if l.strip() != "No issues found."]
+if any(l.strip() for l in lines):
+    s = "\n".join(lines).strip() + "\n"
 open(p, "w").write(s)
 PY
 
