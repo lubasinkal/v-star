@@ -41,6 +41,14 @@ class PiTools(unittest.TestCase):
         self.assertIsNone(T.extract_json('{"summary": "cut off'))
         self.assertIsNone(T.extract_json("no json here"))
 
+    def test_verdict_lines_and_json(self):
+        raw = "CONFIRMED 1: grep shows no lock.\n- REJECTED 2: not a bug\nconfirmed #3 - read the file"
+        self.assertEqual(T.verdicts(raw), {1: "grep shows no lock.", 3: "read the file"})
+        self.assertEqual(T.verdicts("REJECTED 1: no"), {})  # everything rejected is a usable verdict
+        self.assertEqual(T.verdicts('{"confirmed": [{"id": 2, "evidence": "e"}]}'), {2: "e"})
+        self.assertIsNone(T.verdicts("I could not decide."))
+        self.assertIsNone(T.verdicts('{"confirmed": [{"id": 1, "evidence": "x"}]"}'))  # the slip seen in CI
+
     def test_line_numbers(self):
         annotated, valid = T.parse_diff(DIFF)
         self.assertEqual(sorted(valid["p.go"]), list(range(1, 10)))

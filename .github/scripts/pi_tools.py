@@ -165,7 +165,11 @@ def cmd_candidates(d):
 
 
 def verdicts(raw2):
-    """{id: evidence} from pass 2, or None when pass 2 did not produce a usable answer."""
+    """{id: evidence} for the confirmed findings, or None when pass 2 gave no usable answer.
+    Pass 2 answers one line per finding, which small models get right far more often than nested JSON."""
+    rows = re.findall(r"^\s*[*-]?\s*(CONFIRMED|REJECTED)\s+#?(\d+)\s*[:.\-]?\s*(.*)$", raw2 or "", re.M | re.I)
+    if rows:
+        return {int(i): ev.strip() for kind, i, ev in rows if kind.upper() == "CONFIRMED"}
     v = extract_json(raw2)
     if not v or not isinstance(v.get("confirmed"), list):
         return None
