@@ -69,3 +69,6 @@ for k in ("PR_KEY", "BASE_URL"):
         s = s.replace(v, "[redacted]")
 open(p, "w").write(s)
 PY
+
+# Show the final text in the job log for diagnosis (it is posted publicly anyway).
+echo "::group::review.md"; cat "$T/review.md"; echo; echo "::endgroup::"
