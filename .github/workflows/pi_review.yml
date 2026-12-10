@@ -1,0 +1,66 @@
+name: Pi Review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pi-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Fork PRs get no secrets, so skip them. Skip drafts.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # Official package (earendil-works/pi). Pinned, with lifecycle scripts off.
+      - name: Install pi
+        run: npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.9.0
+
+      - name: Review
+        env:
+          PR_KEY: ${{ secrets.PR_KEY }}
+          BASE_URL: ${{ secrets.BASE_URL }}
+          MODEL: ${{ secrets.MODEL }}
+          BASE_REF: ${{ github.base_ref }}
+        run: .github/scripts/pi_review.sh
+
+      - name: Post comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo '<!-- pi-review -->'
+            echo '### Pi review'
+            echo
+            cat "$RUNNER_TEMP/review.md"
+            echo
+            echo "<sub>Commit ${HEAD_SHA::7}. Read-only agent review; verify before acting.</sub>"
+          } > "$RUNNER_TEMP/body.md"
+          # Update our own comment; never touch other bots' comments (they share this token's user).
+          ID=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+                 --jq '.[] | select(.body | startswith("<!-- pi-review -->")) | .id' | head -n1 || true)
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$ID" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          else
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
+          fi
