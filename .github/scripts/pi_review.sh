@@ -64,6 +64,10 @@ Answer with one JSON object and nothing else:
    "title": "<short>", "body": "<what is wrong and why, one to three sentences>",
    "suggestion": "<the exact replacement source line, or empty. Code only, never prose>"}]}
 Severity: critical = crash, data loss or security hole; major = wrong behaviour; minor = should fix; trivial = small improvement.
+Write each finding like a senior reviewer:
+- title: one imperative sentence that states the fix, for example "Parse job details with a JSON parser." Never a label such as "Possible issue".
+- body: two to four short declarative sentences. First, the exact input or sequence that fails, using identifiers from the code. Second, the consequence for callers or users. Last, what to change and where.
+- No hedging ("might", "could potentially", "consider"). No praise. No restating the code.
 Use an empty findings list when there is nothing to report.
 
 Static check results:

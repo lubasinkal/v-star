@@ -56,7 +56,8 @@ class PiTools(unittest.TestCase):
 
     def test_prose_suggestion_is_dropped_and_code_is_kept(self):
         self.assertIsNone(T.safe_suggestion("p.go", 5, "Change `i <= n` to `i < n`."))
-        self.assertEqual(T.safe_suggestion("p.go", 5, "for i := 0; i < n; i++ {"), "\tfor i := 0; i < n; i++ {")
+        self.assertEqual(T.safe_suggestion("p.go", 5, "for i := 0; i < n; i++ {"),
+                         ("\tfor i := 0; i <= n; i++ {", "\tfor i := 0; i < n; i++ {"))
         self.assertIsNone(T.safe_suggestion("p.go", 5, "\tfor i := 0; i <= n; i++ {"))  # unchanged
         self.assertIsNone(T.safe_suggestion("README.md", 1, "x"))  # not Go
 
@@ -65,7 +66,8 @@ class PiTools(unittest.TestCase):
              "title": "Off by one", "body": "Loop reads past the slice.", "suggestion": "for i := 0; i < n; i++ {"}
         placed, summary = self.run_finalize([f], verdict={"confirmed": [{"id": 1, "evidence": "xs[n] is out of range"}]})
         body = placed[0]["body"]
-        for part in ("🟠 Major", "🎯 Functional Correctness", "```suggestion", "🤖 Prompt for AI Agents", "🧩 Analysis chain"):
+        for part in ("🟠 Major", "🎯 Functional Correctness", "⚡ Quick win", "```diff", "```suggestion", "Committable suggestion",
+                     "🤖 Prompt for AI Agents", "untrusted review data", "🧩 Analysis chain"):
             self.assertIn(part, body)
         self.assertIn("## Walkthrough", summary)
 
