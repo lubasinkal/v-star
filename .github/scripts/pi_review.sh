@@ -68,6 +68,9 @@ Write each finding like a senior reviewer:
 - title: one imperative sentence that states the fix, for example "Parse job details with a JSON parser." Never a label such as "Possible issue".
 - body: two to four short declarative sentences. First, the exact input or sequence that fails, using identifiers from the code. Second, the consequence for callers or users. Last, what to change and where.
 - No hedging ("might", "could potentially", "consider"). No praise. No restating the code.
+- Never invent numbers or example outputs. Quote a value only if you can derive it exactly from the code shown.
+- Cite the line where the faulty code runs, not where a related variable is declared.
+- A suggestion must not change a function signature or touch any other line.
 Use an empty findings list when there is nothing to report.
 
 Static check results:
