@@ -22,6 +22,7 @@ jobs:
         env:
           OPENAI.KEY: ${{ secrets.PR_KEY }}
           OPENAI.API_BASE: "https://integrate.api.nvidia.com/v1"
-          config.model: "openai/nvidia/nemotron-3.5-lightning-30b-a3b"
+          config.model: "openai/thinkingmachines/inkling-2-small"
+          config.fallback_models: "[]"
           config.custom_model_max_tokens: "32000"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
