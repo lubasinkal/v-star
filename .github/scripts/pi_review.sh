@@ -13,6 +13,7 @@ python3 - <<'PY'
 import json, os
 model = {
     "id": os.environ["MODEL_ID"], "reasoning": True, "contextWindow": 128000, "maxTokens": 4096,
+    "samplingParams": {"temperature": 0.1},  # reviews should be near-deterministic
     "compat": {
         "thinkingFormat": "chat-template",
         "chatTemplateKwargs": {"enable_thinking": {"$var": "thinking.enabled"}},
