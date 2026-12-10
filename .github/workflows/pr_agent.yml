@@ -22,4 +22,5 @@ jobs:
         env:
           OPENROUTER.KEY: ${{ secrets.OPENROUTER_KEY }}
           config.model: "openrouter/auto-code"
+          config.custom_model_max_tokens: "32000"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
