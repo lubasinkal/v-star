@@ -21,8 +21,8 @@ jobs:
         uses: the-pr-agent/pr-agent@main
         env:
           OPENAI.KEY: ${{ secrets.PR_KEY }}
-          OPENAI.API_BASE: "https://integrate.api.nvidia.com/v1"
-          config.model: "openai/nvidia/nemotron-3.5-lightning-30b-a3b"
+          OPENAI.API_BASE: ${{ secrets.BASE_URL }}
+          config.model: ${{ secrets.MODEL }}
           litellm.extra_body: '{"chat_template_kwargs": {"enable_thinking": false}}'
           config.fallback_models: "[]"
           config.custom_model_max_tokens: "32000"
