@@ -3,6 +3,7 @@
 
 annotate <diff> <valid.json>   print the diff with new-file line numbers; save the commentable lines
 context <diff>                 print where the changed Go symbols are used (a small code graph)
+check1 <dir>                   exit 0 when pass 1 returned usable JSON
 candidates <dir>               print the pass-1 findings as JSON (exit 1 when there are none)
 finalize <dir>                 merge pass 1, pass 2, linters and diff lines into findings.json and summary.md
 post <dir>                     post inline comments and the summary (needs GH_TOKEN, REPO, PR_NUMBER, HEAD_SHA)
@@ -51,15 +52,18 @@ def parse_diff(text):
 
 
 def extract_json(text):
-    """First JSON object in text (models wrap it in fences or prose), or None."""
+    """First JSON object in text that looks like one of our answers, or None.
+    Models add prose, fences and tool-call tags around it, so try every '{'."""
     text = re.sub(r"</?tool_call>", "", text or "")
-    a, b = text.find("{"), text.rfind("}")
-    if a < 0 or b <= a:
-        return None
-    try:
-        return json.loads(text[a:b + 1])
-    except ValueError:
-        return None
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\{", text):
+        try:
+            obj, _ = dec.raw_decode(text[m.start():])
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and ({"summary", "findings", "confirmed"} & obj.keys()):
+            return obj
+    return None
 
 
 def read(path):
@@ -148,6 +152,11 @@ def cmd_annotate(diff, valid_json):
     sys.stdout.write(annotated)
 
 
+def cmd_check1(d):
+    """Exit 0 when pass 1 produced usable JSON, so the caller can retry once."""
+    sys.exit(0 if extract_json(read(f"{d}/raw1.txt")) else 1)
+
+
 def cmd_candidates(d):
     fs = findings_of(extract_json(read(f"{d}/raw1.txt")))
     if not fs:
@@ -224,8 +233,10 @@ def cmd_finalize(d):
             covered.add((t["path"], t["line"]))
         else:
             extra.append(t)
-    if data is None:  # model ignored the JSON contract: keep its text rather than lose it
-        summary = re.sub(r"</?tool_call>", "", read(f"{d}/raw1.txt")).strip() or "No review text returned."
+    if data is None:  # model ignored the JSON contract: keep its text, collapsed, rather than lose it
+        raw = re.sub(r"</?tool_call>", "", read(f"{d}/raw1.txt")).strip()[:3000]
+        summary = ("The model did not return structured findings, so only the linter results below are reliable.\n\n"
+                   f"<details>\n<summary>Raw model output</summary>\n\n```text\n{raw}\n```\n\n</details>")
     else:
         summary = str(data.get("summary") or "").strip()
     parts = ["## Walkthrough", summary]
@@ -295,5 +306,5 @@ def cmd_post(d):
 
 
 if __name__ == "__main__":
-    {"annotate": cmd_annotate, "context": cmd_context, "candidates": cmd_candidates,
+    {"annotate": cmd_annotate, "context": cmd_context, "check1": cmd_check1, "candidates": cmd_candidates,
      "finalize": cmd_finalize, "post": cmd_post}[sys.argv[1]](*sys.argv[2:])

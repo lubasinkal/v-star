@@ -35,6 +35,12 @@ class PiTools(unittest.TestCase):
         T.cmd_finalize(".")
         return json.load(open("findings.json")), open("summary.md").read()
 
+    def test_json_is_found_in_prose_and_after_braces(self):
+        noisy = 'Notes: use `if x {` blocks.\n```json\n{"summary": "s", "findings": [{"id": 1, "path": "a", "body": "b {x}"}]}\n```\nThat is all } done.'
+        self.assertEqual(T.extract_json(noisy)["summary"], "s")
+        self.assertIsNone(T.extract_json('{"summary": "cut off'))
+        self.assertIsNone(T.extract_json("no json here"))
+
     def test_line_numbers(self):
         annotated, valid = T.parse_diff(DIFF)
         self.assertEqual(sorted(valid["p.go"]), list(range(1, 10)))

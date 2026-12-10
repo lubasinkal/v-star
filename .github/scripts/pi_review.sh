@@ -81,6 +81,14 @@ run_pi() { # prompt-file stdin-file out-file
 }
 run_pi "$T/prompt1.txt" "$T/pr.annotated" "$T/raw1.txt"
 [ -s "$T/raw1.txt" ] || { echo "::error::pi returned an empty review"; exit 1; }
+if ! python3 "$TOOLS" check1 "$T"; then
+  echo "::warning::pass 1 was not usable JSON; retrying once"
+  cp "$T/raw1.txt" "$T/raw1.first.txt"
+  { cat "$T/prompt1.txt"; printf '\nYour previous answer was not one valid JSON object. Answer again with only the JSON object, no prose before or after it.\n'; } > "$T/prompt1b.txt"
+  run_pi "$T/prompt1b.txt" "$T/pr.annotated" "$T/raw1.txt" || true
+  [ -s "$T/raw1.txt" ] || cp "$T/raw1.first.txt" "$T/raw1.txt"
+fi
+echo "::group::raw model output, pass 1"; head -c 6000 "$T/raw1.txt"; echo; echo "::endgroup::"
 
 # Pass 2: verify each candidate against the code. A failure here must not lose the review.
 : > "$T/raw2.txt"
@@ -94,6 +102,7 @@ TXT
   run_pi "$T/prompt2.txt" "$T/candidates.json" "$T/raw2.txt" || echo "::warning::verification pass failed; findings stay unverified"
 fi
 
+echo "::group::raw model output, pass 2"; head -c 3000 "$T/raw2.txt"; echo; echo "::endgroup::"
 python3 "$TOOLS" finalize "$T"
 # Show the result in the job log for diagnosis (it is posted publicly anyway).
 echo "::group::summary.md"; cat "$T/summary.md"; echo "::endgroup::"
