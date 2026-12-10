@@ -38,6 +38,7 @@ jobs:
           BASE_URL: ${{ secrets.BASE_URL }}
           MODEL: ${{ secrets.MODEL }}
           BASE_REF: ${{ github.base_ref }}
+          PI_THINKING: low
         run: .github/scripts/pi_review.sh
 
       - name: Post comment

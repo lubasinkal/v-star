@@ -12,7 +12,7 @@ export AGENT_DIR="$T/pi-agent"
 python3 - <<'PY'
 import json, os
 model = {
-    "id": os.environ["MODEL_ID"], "reasoning": True, "contextWindow": 128000, "maxTokens": 4096,
+    "id": os.environ["MODEL_ID"], "reasoning": True, "contextWindow": 128000, "maxTokens": 8192,
     "samplingParams": {"temperature": 0.1},  # reviews should be near-deterministic
     "compat": {
         "thinkingFormat": "chat-template",
@@ -53,7 +53,7 @@ TXT
 
 # Read-only tools, no project config, no MCP, no session files.
 timeout 600 pi --agent-dir "$AGENT_DIR" --no-approve -ne -ns -np -nc --no-mcp --offline --no-session \
-  --tools read,grep,find,ls --model "review/${MODEL_ID}" --thinking off \
+  --tools read,grep,find,ls --model "review/${MODEL_ID}" --thinking "${PI_THINKING:-off}" \
   --append-system-prompt "$T/agents.md" --append-system-prompt "$T/rules.md" \
   -p "$(cat "$T/prompt.txt")" < "$T/pr.diff" > "$T/review.md"
 
