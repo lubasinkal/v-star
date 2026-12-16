@@ -315,8 +315,7 @@ func TestRun_IRR(t *testing.T) {
 	// Simple case: invest 100 today, get 120 in 1 year → IRR = 20%
 	// Profit signature: [-100, 120]
 	sig := []float64{-100, 120}
-	px := []float64{1.0, 1.0} // all survive
-	irr := findIRR(sig, px, 0.10)
+	irr := findIRR(sig, 0.10)
 	if !floatEquals(irr, 0.20) {
 		t.Errorf("IRR = %.4f, want 0.20", irr)
 	}
@@ -325,8 +324,7 @@ func TestRun_IRR(t *testing.T) {
 func TestFindIRR_NoProfit(t *testing.T) {
 	// All negative — no sign change, no finite IRR
 	sig := []float64{-100, -100}
-	px := []float64{1.0, 1.0}
-	irr := findIRR(sig, px, 0.05)
+	irr := findIRR(sig, 0.05)
 	if irr != -1 {
 		t.Errorf("IRR = %.4f, want -1 (no sign change)", irr)
 	}
@@ -335,8 +333,7 @@ func TestFindIRR_NoProfit(t *testing.T) {
 func TestFindIRR_AllPositive(t *testing.T) {
 	// All positive — no sign change, no finite IRR
 	sig := []float64{100, 100}
-	px := []float64{1.0, 1.0}
-	irr := findIRR(sig, px, 0.05)
+	irr := findIRR(sig, 0.05)
 	if irr != -1 {
 		t.Errorf("IRR = %.4f, want -1 (no sign change)", irr)
 	}
@@ -352,8 +349,7 @@ func TestFindIRR_NegativeThenPositive(t *testing.T) {
 	// x = (-60 + 166.13) / 120 = 0.8844
 	// r = 1/x - 1 = 0.1307 = 13.07%
 	sig := []float64{-100, 60, 60}
-	px := []float64{1.0, 1.0, 1.0}
-	irr := findIRR(sig, px, 0.10)
+	irr := findIRR(sig, 0.10)
 	expected := 0.1307
 	if !floatEquals(irr, expected) {
 		t.Errorf("IRR = %.4f, want %.4f", irr, expected)
@@ -417,9 +413,8 @@ func TestRun_ZeroSumAssured(t *testing.T) {
 
 func BenchmarkFindIRR_Short(b *testing.B) {
 	sig := []float64{-100, 60, 60, 60, 60}
-	px := []float64{1, 1, 1, 1, 1}
 	for b.Loop() {
-		findIRR(sig, px, 0.10)
+		findIRR(sig, 0.10)
 	}
 }
 
@@ -434,7 +429,7 @@ func BenchmarkFindIRR_Long(b *testing.B) {
 		px[i] = 0.98
 	}
 	for b.Loop() {
-		findIRR(sig, px, 0.10)
+		findIRR(sig, 0.10)
 	}
 }
 
@@ -499,9 +494,8 @@ func TestExpenseInflation_IncreasesExpenses(t *testing.T) {
 func BenchmarkFindIRR_NoConvergence(b *testing.B) {
 	// All positive — should return -1 immediately after sign check
 	sig := []float64{100, 200, 300}
-	px := []float64{1, 1, 1}
 	for b.Loop() {
-		findIRR(sig, px, 0.10)
+		findIRR(sig, 0.10)
 	}
 }
 

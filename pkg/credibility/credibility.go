@@ -1,5 +1,3 @@
-// Package credibility implements limited-fluctuation and Bühlmann /
-// Bühlmann–Straub credibility.
 package credibility
 
 import (

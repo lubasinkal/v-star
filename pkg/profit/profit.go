@@ -1,31 +1,3 @@
-// Package profit provides profit testing and cashflow projection for
-// life insurance policies.
-//
-// Profit testing projects the annual profit emergence of a policy over
-// its term, allowing actuaries to assess profitability, set premiums,
-// and evaluate sensitivity to assumptions.
-//
-// # Quick start
-//
-//	mort, _ := reader.LoadMortalityTable("utilsoc-qx.csv")
-//	assumptions := profit.Assumptions{
-//	    Mortality:     mort,
-//	    EarnedRate:    0.05,
-//	    DiscountRate:  0.08,
-//	    Expenses:      500,    // per policy at issue
-//	    RenewalExpense: 50,    // per policy per year
-//	    CommissionRate: 0.05,  // 5% of premium
-//	}
-//	policy := profit.Policy{
-//	    Age:        30,
-//	    Term:       20,
-//	    SumAssured: 100000,
-//	    Premium:    5000,
-//	}
-//	results := profit.Run(policy, assumptions)
-//	fmt.Printf("Profit margin: %.2f%%\n", results.ProfitMargin*100)
-//	fmt.Printf("Payback year: %d\n", results.PaybackYear)
-//	fmt.Printf("PV of profits: %.2f\n", results.PVOfProfits)
 package profit
 
 import (
@@ -70,8 +42,7 @@ type Assumptions struct {
 	// ReserveEnabled determines whether reserves are projected.
 	// When true, the net premium reserve is calculated each year and
 	// the change in reserve is reflected in the profit signature.
-	// Requires PremiumUSD to be set (and must be the net premium, or
-	// a warning will be printed).
+	// When Policy.Premium is zero the projected net premium is used instead.
 	ReserveEnabled bool
 }
 
@@ -108,8 +79,8 @@ type Results struct {
 	// A common target is 10–20% for term insurance.
 	ProfitMargin float64
 
-	// IRR is the discount rate that makes PVOfProfits = 0.
-	// Computed via binary search. Set to -1 if not found.
+	// IRR is the discount rate that makes PVOfProfits = 0. It is found with
+	// the Illinois method; it is -1 when no sign change exists.
 	IRR float64
 
 	// PaybackYear is the first year (1-indexed) where the cumulative
@@ -234,8 +205,8 @@ func Run(policy Policy, assumptions Assumptions) Results {
 		}
 	}
 
-	// IRR (binary search)
-	irr := findIRR(profitSignature, px, assumptions.DiscountRate)
+	// IRR (Illinois root finding)
+	irr := findIRR(profitSignature, assumptions.DiscountRate)
 
 	return Results{
 		ProfitSignature:  profitSignature,
@@ -319,8 +290,8 @@ func annuityDueTerm(age, term int, amount float64, disc *rates.RateConverter, mo
 	return pv
 }
 
-// findIRR computes the internal rate of return using linear interpolation
-// (regula falsi / false position method).
+// findIRR computes the internal rate of return using the Illinois variant of
+// regula falsi (false position).
 //
 // The IRR is the discount rate r that makes the net present value of
 // the profit signature zero:
@@ -335,7 +306,7 @@ func annuityDueTerm(age, term int, amount float64, disc *rates.RateConverter, mo
 //
 // Returns -1 when no finite IRR exists (all cash flows same sign
 // or bracket cannot be found).
-func findIRR(profitSignature []float64, px []float64, guessRate float64) float64 {
+func findIRR(profitSignature []float64, guessRate float64) float64 {
 	const (
 		maxIter = 100
 		tol     = 1e-10
