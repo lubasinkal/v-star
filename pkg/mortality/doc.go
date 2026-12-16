@@ -7,8 +7,11 @@
 //
 // # Load from CSV
 //
-//	table, err := mortality.LoadCSV("mortality.csv")
-//	// CSV must have "age" column and either "qx" or "px" column
+// This package contains calculations only. Use reader.LoadMortalityTable or
+// reader.StreamMortalityCSV to load CSV data; the CSV must have an "age"
+// column and either a "qx" or a "px" (cumulative survival) column.
+//
+//	table, err := reader.LoadMortalityTable("mortality.csv")
 //
 // # Query survival probabilities
 //
@@ -19,7 +22,7 @@
 //
 // # Stream large mortality files
 //
-//	mortality.StreamCSV("big_mortality.csv", func(age int, qx float64) {
+//	reader.StreamMortalityCSV("big_mortality.csv", func(age int, qx float64) {
 //	    fmt.Printf("Age %d: qx=%.6f\n", age, qx)
 //	})
 //

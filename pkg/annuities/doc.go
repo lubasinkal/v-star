@@ -4,7 +4,7 @@
 // # AnnuityCalculator
 //
 //	discount := rates.NewRateConverter(0.05)
-//	mort, err := mortality.LoadCSV("mortality.csv")
+//	mort, err := reader.LoadMortalityTable("mortality.csv")
 //	ann := annuities.NewAnnuityCalculator(discount, mort)
 //
 //	// Whole life annuity: $1,000/year at age 65

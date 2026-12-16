@@ -7,7 +7,7 @@
 //
 // # Quick start
 //
-//	mort, _ := mortality.LoadCSV("utilsoc-qx.csv")
+//	mort, _ := reader.LoadMortalityTable("utilsoc-qx.csv")
 //	assumptions := profit.Assumptions{
 //	    Mortality:     mort,
 //	    EarnedRate:    0.05,

@@ -6,7 +6,7 @@
 // PolicySpec.Premium). The other reserve functions use PolicySpec.Premium.
 //
 //	converter := rates.NewRateConverter(0.05)
-//	table, _ := mortality.LoadCSV("mortality.csv")
+//	table, _ := reader.LoadMortalityTable("mortality.csv")
 //
 //	policy := reserves.PolicySpec{
 //	    Age:        30,
