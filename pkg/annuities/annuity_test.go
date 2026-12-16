@@ -257,10 +257,15 @@ func TestWholeLifeNSP_ExactValues(t *testing.T) {
 	converter := rates.NewRateConverter(0.0)
 	calc := NewAnnuityCalculator(converter, mort)
 
-	// A_x = sum(q(x+t-1) * v^t)
-	// With i=0, v=1. A_0 = 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 = 0.6
+	// A_x = Σ v^t · (t-1)p_x · q_{x+t-1}. With i=0, v=1, so
+	// A_0 = 0.1 · (1 + 0.9 + 0.9² + 0.9³ + 0.9⁴ + 0.9⁵).
 	got := calc.WholeLifeNSP(0, 1000)
-	expected := 1000.0 * 0.6
+	expected := 0.0
+	survival := 1.0
+	for range 6 {
+		expected += 1000.0 * survival * 0.1
+		survival *= 0.9
+	}
 	if !floatEquals(got, expected) {
 		t.Errorf("WholeLifeNSP(0,1000) = %.6f, want %.6f", got, expected)
 	}

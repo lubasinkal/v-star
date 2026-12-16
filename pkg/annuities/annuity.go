@@ -162,21 +162,26 @@ func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort
 	return amount * ax
 }
 
-// WholeLifeNSP computes the net single premium for whole life insurance: A_x.
-// Sum of q(x+t-1) * v^t for t=1..maxAge-x+1.
+// WholeLifeNSP computes the net single premium for whole life insurance:
+//
+//	A_x = Σ_{t≥1} v^t · (t-1)p_x · q_{x+t-1}
+//
+// The survival factor is required: a death benefit is only paid if the
+// annuitant survives to the start of the year in which death occurs.
 func (a *AnnuityCalculator) WholeLifeNSP(age int, sumAssured float64) float64 {
 	if age < 0 || sumAssured <= 0 {
 		return 0
 	}
 	maxAge := a.mort.MaxAge()
 	nsp := 0.0
+	survival := 1.0
 	for t := 1; t <= maxAge-age+1; t++ {
 		qx := a.mort.Qx(age + t - 1)
-		if qx <= 0 {
-			continue
+		nsp += survival * qx * a.discount.Discount(t)
+		survival *= 1 - qx
+		if survival <= 0 {
+			break
 		}
-		discount := a.discount.Discount(t)
-		nsp += qx * discount
 	}
 	return sumAssured * nsp
 }
