@@ -334,6 +334,64 @@ func TestCSVOptions_Defaults(t *testing.T) {
 	}
 }
 
+func TestProcessChunk_LastLineWithoutNewline(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "no-newline.csv")
+	content := "age,term,sum\n30,20,100000\n25,10,50000"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	var lines []string
+	j := csvJob{id: 0, start: 0, end: int64(len(content)), limit: len(content), last: true}
+	if err := processChunk(f, j, 0, func(line []byte) { lines = append(lines, string(line)) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 3 || lines[2] != "25,10,50000" {
+		t.Errorf("lines = %v, want 3 lines including the final unterminated row", lines)
+	}
+}
+
+func TestStreamCSV_ParallelQuotedFieldsOutliveCallback(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "quoted.csv")
+	var content strings.Builder
+	content.WriteString("age,description,term\n")
+	for range 1000 {
+		content.WriteString("30,\"a,b\",20\n")
+	}
+
+	if err := os.WriteFile(path, []byte(content.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Limit=50 lowers the parallel threshold so this small file uses the
+	// pooled-buffer path. All parsed rows are read before callbacks run.
+	var fields [][]string
+	err := StreamCSV(path, CSVOptions{Header: true, Limit: 50}, func(f []string) {
+		fields = append(fields, f)
+	})
+	if err != nil {
+		t.Fatalf("StreamCSV: %v", err)
+	}
+	if len(fields) == 0 {
+		t.Fatal("no fields captured")
+	}
+	for i := range 3 {
+		if len(fields[i]) < 2 {
+			t.Fatalf("field[%d] = %v, want 3 fields", i, fields[i])
+		}
+		if got := fields[i][1]; got != `"a,b"` {
+			t.Errorf("field[%d][1] = %q after callbacks, want %q", i, got, `"a,b"`)
+		}
+	}
+}
+
 func makeRows(n int) string {
 	var rows strings.Builder
 	for i := range n {

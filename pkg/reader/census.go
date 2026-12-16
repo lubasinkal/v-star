@@ -235,37 +235,26 @@ func parseMappedCensus(mapped []byte, headerOffset int64, dataSize int64, numWor
 		wg.Add(1)
 		go func(w int) {
 			defer wg.Done()
-			start := jobs[w].start
-			end := jobs[w].end
-			originalEnd := jobs[w].limit
+			j := jobs[w]
+			chunk := mapped[j.start:j.end]
+			originalEnd := min(j.limit, len(chunk))
 
-			chunk := mapped[start:end]
+			startsLine := j.start == headerOffset || (j.start > 0 && mapped[j.start-1] == '\n')
 			offset := 0
-			if start > headerOffset && len(chunk) > 0 && chunk[0] != '\n' {
+			if !startsLine && len(chunk) > 0 {
 				if i := bytes.IndexByte(chunk, '\n'); i >= 0 {
 					offset = i + 1
 				}
 			}
 
-			estLines := max(originalEnd/45, 1024)
-			batch := make([]CensusRecord, 0, estLines)
-
-			processedBytes := offset
-			for processedBytes < originalEnd && processedBytes < len(chunk) {
-				i := bytes.IndexByte(chunk[processedBytes:], '\n')
-				if i < 0 {
-					break
-				}
-				line := chunk[processedBytes : processedBytes+i]
-				processedBytes += i + 1
-
+			batch := make([]CensusRecord, 0, max(originalEnd/45, 1024))
+			parse := func(line []byte) {
 				if len(line) > 0 && line[len(line)-1] == '\r' {
 					line = line[:len(line)-1]
 				}
 				if len(line) == 0 {
-					continue
+					return
 				}
-
 				record, err := parseCensusFastBytes(line, delimiter)
 				if err == nil {
 					batch = append(batch, record)
@@ -274,20 +263,17 @@ func parseMappedCensus(mapped []byte, headerOffset int64, dataSize int64, numWor
 				}
 			}
 
-			// Edge case: line ending exactly at boundary
-			if processedBytes == originalEnd && processedBytes < len(chunk) {
-				if i := bytes.IndexByte(chunk[processedBytes:], '\n'); i >= 0 {
-					line := chunk[processedBytes : processedBytes+i]
-					if len(line) > 0 && line[len(line)-1] == '\r' {
-						line = line[:len(line)-1]
-					}
-					if len(line) > 0 {
-						record, err := parseCensusFastBytes(line, delimiter)
-						if err == nil {
-							batch = append(batch, record)
-						}
-					}
+			processedBytes := offset
+			for processedBytes < originalEnd && processedBytes < len(chunk) {
+				i := bytes.IndexByte(chunk[processedBytes:], '\n')
+				if i < 0 {
+					break
 				}
+				parse(chunk[processedBytes : processedBytes+i])
+				processedBytes += i + 1
+			}
+			if j.last && processedBytes < originalEnd {
+				parse(chunk[processedBytes:originalEnd])
 			}
 
 			results[w] = batch
@@ -313,11 +299,15 @@ func parseMappedCensus(mapped []byte, headerOffset int64, dataSize int64, numWor
 // streamCensusFlex reads CensusRecords using the generic CSV reader
 // with flexible column mapping. Slower than fast path, but handles any column order.
 func streamCensusFlex(filepath string, opts CSVOptions, delimiter byte, colMap ColumnMap, fn func(CensusRecord)) error {
+	count := 0
 	return StreamCSV(filepath, opts, func(fields []string) {
 		record, err := ParseCensusRow(fields, colMap)
 		if err == nil {
 			fn(record)
+		} else if opts.OnParseError != nil {
+			opts.OnParseError(count, err)
 		}
+		count++
 	})
 }
 

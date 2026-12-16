@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"unsafe"
 )
@@ -37,7 +38,8 @@ type csvJob struct {
 	id    int
 	start int64
 	end   int64
-	limit int // max bytes to process from the buffer (excludes overlap)
+	limit int  // max bytes to process from the buffer (excludes overlap)
+	last  bool // final chunk: a trailing line need not end with a newline
 }
 
 // openCSV opens a file, detects the header, and returns file metadata.
@@ -94,14 +96,14 @@ func buildChunks(headerOffset, dataSize int64, numWorkers int) []csvJob {
 			end = fileSize
 			limit = int(dataSize - int64(w)*chunkSizeBytes)
 		}
-		jobs[w] = csvJob{id: w, start: start, end: end, limit: limit}
+		jobs[w] = csvJob{id: w, start: start, end: end, limit: limit, last: w == numWorkers-1}
 	}
 	return jobs
 }
 
-// processChunk reads a byte range from the file and calls lineHandler for each line.
-// The offset handles skipping the partial first line for non-first chunks.
-// Uses j.limit to determine the processing boundary (excludes overlap).
+// processChunk reads a byte range from the file and calls lineHandler for each
+// complete line that starts in this chunk. j.limit is the byte boundary; the
+// overlap in j.end lets a line straddling the boundary be parsed whole.
 func processChunk(f *os.File, j csvJob, headerOffset int64, lineHandler func(line []byte)) error {
 	bufSize := int(j.end - j.start)
 	bufPtr := bufferPool.Get().(*[]byte)
@@ -115,11 +117,20 @@ func processChunk(f *os.File, j csvJob, headerOffset int64, lineHandler func(lin
 		return err
 	}
 	buf = buf[:n]
-
 	originalEnd := min(j.limit, len(buf))
 
+	// A chunk normally starts mid-line and must skip to the next newline.
+	// If the preceding byte is a newline (or this is the first data chunk),
+	// buf[0] is a real line start and must not be skipped.
+	startsLine := j.start == headerOffset
+	if !startsLine && j.start > 0 {
+		var prev [1]byte
+		if _, err := f.ReadAt(prev[:], j.start-1); err == nil && prev[0] == '\n' {
+			startsLine = true
+		}
+	}
 	offset := 0
-	if j.start > headerOffset && len(buf) > 0 && buf[0] != '\n' {
+	if !startsLine && len(buf) > 0 {
 		if i := bytes.IndexByte(buf, '\n'); i >= 0 {
 			offset = i + 1
 		}
@@ -133,34 +144,23 @@ func processChunk(f *os.File, j csvJob, headerOffset int64, lineHandler func(lin
 		}
 		line := buf[processedBytes : processedBytes+i]
 		processedBytes += i + 1
+		emitLine(line, lineHandler)
+	}
 
-		if len(line) > 0 && line[len(line)-1] == '\r' {
-			line = line[:len(line)-1]
-		}
+	// The last chunk may end without a trailing newline.
+	if j.last && processedBytes < originalEnd && processedBytes < len(buf) {
+		emitLine(buf[processedBytes:originalEnd], lineHandler)
+	}
+	return nil
+}
 
-		if len(line) == 0 {
-			continue
-		}
-
+func emitLine(line []byte, lineHandler func(line []byte)) {
+	if len(line) > 0 && line[len(line)-1] == '\r' {
+		line = line[:len(line)-1]
+	}
+	if len(line) > 0 {
 		lineHandler(line)
 	}
-
-	// Handle the edge case where a newline falls exactly at the chunk boundary.
-	// The main loop exits when processedBytes >= originalEnd, but if a complete
-	// line ends exactly at originalEnd, it should be processed.
-	if processedBytes == originalEnd && processedBytes < len(buf) {
-		if i := bytes.IndexByte(buf[processedBytes:], '\n'); i >= 0 {
-			line := buf[processedBytes : processedBytes+i]
-			if len(line) > 0 && line[len(line)-1] == '\r' {
-				line = line[:len(line)-1]
-			}
-			if len(line) > 0 {
-				lineHandler(line)
-			}
-		}
-	}
-
-	return nil
 }
 
 // StreamCSV reads any CSV file and calls fn for each row with parsed string fields.
@@ -206,7 +206,12 @@ func StreamCSV(filepath string, opts CSVOptions, fn func(fields []string)) error
 			batch := make([][]string, 0, estLines)
 
 			err := processChunk(f, j, headerOffset, func(line []byte) {
-				fields := parseFieldsFast(line, delimiter)
+				fields := parseFields(line, delimiter)
+				// The line points into a pooled buffer that is released when
+				// the worker finishes, so clone each field before callbacks run.
+				for i := range fields {
+					fields[i] = strings.Clone(fields[i])
+				}
 				batch = append(batch, fields)
 			})
 			if err != nil {
@@ -282,8 +287,12 @@ func StreamCSVRaw(filepath string, opts CSVOptions, fn func(fields [][]byte)) er
 			batch := make([][][]byte, 0, estLines)
 
 			err := processChunk(f, j, headerOffset, func(line []byte) {
-				fields := parseFieldsRaw(line, delimiter)
-				batch = append(batch, fields)
+				fields := parseFields(line, delimiter)
+				raw := make([][]byte, len(fields))
+				for i := range fields {
+					raw[i] = []byte(fields[i]) // copy: pooled buffer is released
+				}
+				batch = append(batch, raw)
 			})
 			if err != nil {
 				mu.Lock()
@@ -342,7 +351,7 @@ func streamCSVSequentialStr(f *os.File, opts CSVOptions, headerOffset int64, del
 		if len(line) > 0 && line[len(line)-1] == '\r' {
 			line = line[:len(line)-1]
 		}
-		fields := parseFieldsFast(line, delimiter)
+		fields := parseFields(line, delimiter)
 		fn(fields)
 		count++
 	}
@@ -375,8 +384,12 @@ func streamCSVSequentialRaw(f *os.File, opts CSVOptions, headerOffset int64, del
 		if len(line) > 0 && line[len(line)-1] == '\r' {
 			line = line[:len(line)-1]
 		}
-		fields := parseFieldsRaw(line, delimiter)
-		fn(fields)
+		fields := parseFields(line, delimiter)
+		raw := make([][]byte, len(fields))
+		for i := range fields {
+			raw[i] = []byte(fields[i])
+		}
+		fn(raw)
 		count++
 	}
 

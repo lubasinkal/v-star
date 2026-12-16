@@ -206,7 +206,29 @@ func TestStreamCensusChunked_ParallelLimit(t *testing.T) {
 	if processed != 3 {
 		t.Errorf("processed = %d, want 3", processed)
 	}
-	_ = count // total parsed, may differ from limited count
+	if count != 3 {
+		t.Errorf("count = %d, want 3 processed records", count)
+	}
+}
+
+func TestStreamCensusChunked_DefaultChunkFlushesOnce(t *testing.T) {
+	lines := []string{"age,sex,policy_type,sum_assured,term"}
+	for range 5 {
+		lines = append(lines, "30,M,term,100,1")
+	}
+	path := writeTestCSV(t, lines)
+
+	calls := 0
+	count, err := StreamCensusChunked(path, StreamOptions{CSVOptions: CSVOptions{Header: true}}, func(chunk []CensusRecord) error {
+		calls++
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 5 || calls != 1 {
+		t.Errorf("count = %d, calls = %d, want 5 and 1", count, calls)
+	}
 }
 
 func TestStreamCensusChunked_NoDataAfterHeader(t *testing.T) {
