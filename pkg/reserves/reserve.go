@@ -14,42 +14,45 @@ type PolicySpec struct {
 	Premium    float64
 }
 
-// NetPremiumReserve calculates the net premium reserve using the prospective method.
-// The net annual premium is determined internally so that the policy is fair at inception;
-// the Premium field of PolicySpec is not used by this function.
+// NetPremiumReserve returns the net premium reserve at the end of the first
+// policy year, per policy in force. The net level premium is derived from the
+// equivalence principle; PolicySpec.Premium is ignored.
+//
+// Use NetPremiumReserveAt for an explicit valuation date.
 func NetPremiumReserve(policy PolicySpec, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
-	age := policy.Age
-	term := policy.Term
-	sa := policy.SumAssured
+	return NetPremiumReserveAt(policy, 1, discount, mort)
+}
 
-	if age < 0 || term <= 0 || sa <= 0 {
+// NetPremiumReserveAt returns the prospective net premium reserve at integer
+// duration t (0 <= t < term). The net level premium is
+//
+//	P = SA · A¹_{x:n} / ä_{x:n}
+//
+// and the reserve at t is
+//
+//	V_t = SA · A¹_{x+t:n-t} − P · ä_{x+t:n-t}
+//
+// where A¹ is the term-insurance NSP and ä is the annuity-due. At t = 0 the
+// equivalence principle gives V_0 = 0.
+func NetPremiumReserveAt(policy PolicySpec, duration int, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+	age, term, sa := policy.Age, policy.Term, policy.SumAssured
+	if age < 0 || term <= 0 || sa <= 0 || duration < 0 || duration >= term {
 		return 0
 	}
 
-	v := discount.Discount(1)
-	unitAnnuities := make([]float64, term+1)
-	for k := term - 1; k >= 0; k-- {
-		p := mort.Px(age+k, 1)
-		unitAnnuities[k] = p * v * (1 + unitAnnuities[k+1])
-	}
-
-	if unitAnnuities[0] <= 0 {
+	calc := annuities.NewAnnuityCalculator(discount, mort)
+	due := calc.TermDue(age, term, 1)
+	if due <= 0 {
 		return 0
 	}
+	netPremium := calc.TermNSP(age, term, sa) / due
 
-	annualPremium := sa / unitAnnuities[0]
-
-	reserve := 0.0
-	for year := 1; year <= term; year++ {
-		p := mort.Px(age+year-1, 1)
-		if p <= 0 {
-			break
-		}
-		netLiability := (sa - annualPremium) * unitAnnuities[year]
-		reserve = (reserve+netLiability)*v/p - annualPremium
-	}
-
-	return reserve
+	return ProspectiveReserve(PolicySpec{
+		Age:        age + duration,
+		Term:       term - duration,
+		SumAssured: sa,
+		Premium:    netPremium,
+	}, discount, mort)
 }
 
 // GrossPremiumReserve calculates the gross premium reserve (NPR + expense reserve).
