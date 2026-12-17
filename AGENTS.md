@@ -1,6 +1,6 @@
 # AGENTS.md — v-star
 
-Library-first actuarial engine in Go. Go 1.24+, Go standard library only, no
+Library-first actuarial engine in Go. Go 1.27+, Go standard library only, no
 runtime or test dependencies. The CLI was removed; an embeddable HTTP handler
 is optional.
 

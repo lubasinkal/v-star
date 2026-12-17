@@ -9,7 +9,7 @@ profit testing, claims, credibility, stochastic paths and risk measures. There
 is no CLI and no binary release; an embeddable HTTP handler is available as an
 optional package.
 
-Go 1.24+, standard library only. `go.mod` has no `require` lines: there are no
+Go 1.27+, standard library only (`toolchain go1.27.4` in `go.mod`). `go.mod` has no `require` lines: there are no
 runtime, test or example Go dependencies. Python/Node clients and `benchstat`
 are optional external tools and are not needed to build or test the library.
 
