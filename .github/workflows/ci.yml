@@ -50,7 +50,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - run: go test ./pkg/reader -run '^$' -fuzz Fuzz -fuzztime 5s
+      - run: go test ./pkg/reader -run '^$' -fuzz FuzzParseFields -fuzztime 5s
+      - run: go test ./pkg/reader -run '^$' -fuzz FuzzStreamCensusFromReader -fuzztime 5s
 
   build:
     strategy:
