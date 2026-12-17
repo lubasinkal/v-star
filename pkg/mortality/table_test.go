@@ -1,11 +1,7 @@
 package mortality
 
 import (
-	"fmt"
 	"math"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -177,23 +173,6 @@ func TestTableEx(t *testing.T) {
 	}
 }
 
-func TestExtractName(t *testing.T) {
-	tests := []struct {
-		filepath string
-		want     string
-	}{
-		{"/path/to/table.csv", "table"},
-		{"C:\\path\\to\\table.csv", "table"},
-		{"table.csv", "table"},
-	}
-
-	for _, tt := range tests {
-		if got := extractName(tt.filepath); got != tt.want {
-			t.Errorf("extractName(%q) = %q, want %q", tt.filepath, got, tt.want)
-		}
-	}
-}
-
 func TestTableMaxAge_Nil(t *testing.T) {
 	var nilTable *Table
 	if got := nilTable.MaxAge(); got != -1 {
@@ -205,157 +184,6 @@ func TestTableQx_Nil(t *testing.T) {
 	var nilTable *Table
 	if got := nilTable.Qx(0); got != 0 {
 		t.Errorf("nil Qx() = %v, want 0", got)
-	}
-}
-
-func TestLoadCSV(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "test.csv")
-	content := "age,qx\n0,0.001\n1,0.002\n2,0.005\n"
-
-	if err := os.WriteFile(tmpFile, []byte(content), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	table, err := LoadCSV(tmpFile)
-	if err != nil {
-		t.Fatalf("LoadCSV: %v", err)
-	}
-
-	if table.Name() != "test" {
-		t.Errorf("Name() = %v, want test", table.Name())
-	}
-	if table.MaxAge() != 2 {
-		t.Errorf("MaxAge() = %v, want 2", table.MaxAge())
-	}
-	if table.Qx(0) != 0.001 {
-		t.Errorf("Qx(0) = %v, want 0.001", table.Qx(0))
-	}
-}
-
-func TestLoadCSV_WithPx(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "px_table.csv")
-	content := "age,px\n0,1.0\n1,0.999\n2,0.997\n"
-
-	if err := os.WriteFile(tmpFile, []byte(content), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	table, err := LoadCSV(tmpFile)
-	if err != nil {
-		t.Fatalf("LoadCSV: %v", err)
-	}
-
-	if table.MaxAge() != 2 {
-		t.Errorf("MaxAge() = %v, want 2", table.MaxAge())
-	}
-	// px=1.0 at age 0 → qx should be near 0
-	if table.Qx(0) > 0.01 {
-		t.Errorf("Qx(0) = %v, want near 0", table.Qx(0))
-	}
-}
-
-func TestLoadCSVNotFound(t *testing.T) {
-	_, err := LoadCSV("/nonexistent/path/table.csv")
-	if err == nil {
-		t.Error("expected error for nonexistent file")
-	}
-}
-
-func TestStreamCSV(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "stream.csv")
-	content := "age,qx\n0,0.001\n1,0.002\n2,0.005\n"
-
-	if err := os.WriteFile(tmpFile, []byte(content), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	var count int
-	err := StreamCSV(tmpFile, func(age int, q float64) {
-		count++
-	})
-	if err != nil {
-		t.Fatalf("StreamCSV: %v", err)
-	}
-	if count != 3 {
-		t.Errorf("StreamCSV got %d records, want 3", count)
-	}
-}
-
-func TestStreamCSVWithPx(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "px.csv")
-	content := "age,px\n0,1.0\n1,0.999\n2,0.997\n"
-
-	if err := os.WriteFile(tmpFile, []byte(content), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	var ages []int
-	err := StreamCSV(tmpFile, func(age int, q float64) {
-		ages = append(ages, age)
-	})
-	if err != nil {
-		t.Fatalf("StreamCSV: %v", err)
-	}
-	if len(ages) != 3 {
-		t.Errorf("StreamCSV got %d records", len(ages))
-	}
-}
-
-func TestStreamCSVLarge(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "large.csv")
-	var lines []string
-	lines = append(lines, "age,qx")
-	for i := range 2000 {
-		lines = append(lines, fmt.Sprintf("%d,0.00%d", i, i%10))
-	}
-	content := []byte(strings.Join(lines, "\n"))
-
-	if err := os.WriteFile(tmpFile, content, 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	var count int
-	err := StreamCSV(tmpFile, func(age int, q float64) {
-		count++
-	})
-	if err != nil {
-		t.Fatalf("StreamCSV: %v", err)
-	}
-	if count != 2000 {
-		t.Errorf("StreamCSV got %d records, want 2000", count)
-	}
-}
-
-func TestStreamCSVLargeWithPx(t *testing.T) {
-	tmpDir := t.TempDir()
-	tmpFile := filepath.Join(tmpDir, "large_px.csv")
-	var lines []string
-	lines = append(lines, "age,px")
-	px := 1.0
-	for i := range 2000 {
-		lines = append(lines, fmt.Sprintf("%d,%.4f", i, px))
-		px *= 0.999
-	}
-	content := []byte(strings.Join(lines, "\n"))
-
-	if err := os.WriteFile(tmpFile, content, 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	var count int
-	err := StreamCSV(tmpFile, func(age int, q float64) {
-		count++
-	})
-	if err != nil {
-		t.Fatalf("StreamCSV: %v", err)
-	}
-	if count != 2000 {
-		t.Errorf("StreamCSV got %d records, want 2000", count)
 	}
 }
 

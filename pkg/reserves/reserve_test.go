@@ -99,14 +99,43 @@ func TestProspectiveReserve_GenericPath(t *testing.T) {
 	}
 }
 
+func TestNetPremiumReserve_MatchesProspectiveAtEndOfFirstYear(t *testing.T) {
+	// With the net level premium P = SA·A¹_{x:n} / ä_{x:n}, the reserve at
+	// the end of year 1 for a surviving policy is SA·A¹_{x+1:n-1} − P·ä_{x+1:n-1}.
+	tbl, err := mortality.TableFromLaw("makeham", mortality.Makeham{A: 0.0007, B: 0.00005, C: 1.1}, 110)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disc := rates.NewRateConverter(0.05)
+	calc := annuities.NewAnnuityCalculator(disc, tbl)
+
+	sa := 100000.0
+	const age, term = 30, 10
+	netPremium := calc.TermNSP(age, term, sa) / calc.TermDue(age, term, 1)
+	want := ProspectiveReserve(
+		PolicySpec{Age: age + 1, Term: term - 1, SumAssured: sa, Premium: netPremium}, disc, tbl)
+
+	policy := PolicySpec{Age: age, Term: term, SumAssured: sa}
+	got := NetPremiumReserve(policy, disc, tbl)
+	if math.Abs(got-want) > 1e-6 {
+		t.Fatalf("NetPremiumReserve = %.6f, prospective V_1 = %.6f", got, want)
+	}
+
+	want5 := ProspectiveReserve(
+		PolicySpec{Age: age + 5, Term: term - 5, SumAssured: sa, Premium: netPremium}, disc, tbl)
+	if got5 := NetPremiumReserveAt(policy, 5, disc, tbl); math.Abs(got5-want5) > 1e-6 {
+		t.Fatalf("NetPremiumReserveAt(t=5) = %.6f, prospective = %.6f", got5, want5)
+	}
+}
+
 func TestNetPremiumReserve_GenericPath(t *testing.T) {
 	mort := zeroMortalityTable(120)
 	discount := mockDiscount{rate: 0.05}
 
 	policy := PolicySpec{Age: 30, Term: 3, SumAssured: 1000, Premium: 300}
 	npr := NetPremiumReserve(policy, discount, mort)
-	if npr <= 0 {
-		t.Errorf("NetPremiumReserve = %v, want > 0", npr)
+	if npr != 0 {
+		t.Errorf("NetPremiumReserve = %v, want 0 with zero mortality", npr)
 	}
 }
 
@@ -269,22 +298,19 @@ func TestNetPremiumReserve_PremiumIgnored(t *testing.T) {
 	}
 }
 
-func TestNetPremiumReserve_TerminalValue(t *testing.T) {
+func TestNetPremiumReserveAt_ZeroMortality(t *testing.T) {
 	mort := zeroMortalityTable(120)
 	converter := rates.NewRateConverter(0.05)
 
-	// For zero mortality, longer terms accumulate a higher terminal reserve
-	policy10 := PolicySpec{Age: 30, Term: 10, SumAssured: 100000, Premium: 5000}
-	policy20 := PolicySpec{Age: 30, Term: 20, SumAssured: 100000, Premium: 5000}
-
-	npr10 := NetPremiumReserve(policy10, converter, mort)
-	npr20 := NetPremiumReserve(policy20, converter, mort)
-
-	if npr10 <= 0 || npr20 <= 0 {
-		t.Errorf("NetPremiumReserve should be positive for zero-mort policies")
-	}
-	if npr20 <= npr10 {
-		t.Errorf("NPR(20yr=%v) should be > NPR(10yr=%v)", npr20, npr10)
+	// Without mortality there can be no death claim, so the net premium is 0
+	// and the prospective net premium reserve is 0 at every duration.
+	for _, term := range []int{10, 20} {
+		policy := PolicySpec{Age: 30, Term: term, SumAssured: 100000}
+		for _, duration := range []int{0, 1, term - 1, term} {
+			if got := NetPremiumReserveAt(policy, duration, converter, mort); got != 0 {
+				t.Errorf("NetPremiumReserveAt(term=%d, t=%d) = %v, want 0", term, duration, got)
+			}
+		}
 	}
 }
 

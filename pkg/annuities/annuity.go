@@ -1,9 +1,17 @@
 package annuities
 
 import (
-	"github.com/lubasinkal/v-star/pkg/mortality"
 	"github.com/lubasinkal/v-star/pkg/rates"
 )
+
+// MortalityView is the consumer-owned slice of mortality data needed by this
+// package. Any type with these three methods can be used, including a
+// mortality.Table, a custom select table, or a test double.
+type MortalityView interface {
+	Qx(age int) float64
+	Px(age int, term int) float64
+	MaxAge() int
+}
 
 // ContingencyCalculator computes annuity values and insurance net single premiums.
 // It composes a DiscountFactor and MortalityTable to compute present values of
@@ -24,11 +32,11 @@ type ContingencyCalculator interface {
 // AnnuityCalculator computes annuity values using a discount factor and mortality table.
 type AnnuityCalculator struct {
 	discount rates.DiscountFactor
-	mort     mortality.MortalityTable
+	mort     MortalityView
 }
 
 // NewAnnuityCalculator creates an AnnuityCalculator from a DiscountFactor and MortalityTable.
-func NewAnnuityCalculator(discount rates.DiscountFactor, mort mortality.MortalityTable) *AnnuityCalculator {
+func NewAnnuityCalculator(discount rates.DiscountFactor, mort MortalityView) *AnnuityCalculator {
 	return &AnnuityCalculator{
 		discount: discount,
 		mort:     mort,
@@ -147,7 +155,7 @@ func (a *AnnuityCalculator) DeferredTerm(age int, deferment int, term int, amoun
 
 // ApproxWholeLifeImmediate computes an approximate term annuity using a direct
 // interest rate rather than a RateConverter. Useful for quick estimates.
-func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort mortality.MortalityTable) float64 {
+func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort MortalityView) float64 {
 	if age < 0 || amount <= 0 || i < 0 || term <= 0 {
 		return 0
 	}
@@ -162,21 +170,26 @@ func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort
 	return amount * ax
 }
 
-// WholeLifeNSP computes the net single premium for whole life insurance: A_x.
-// Sum of q(x+t-1) * v^t for t=1..maxAge-x+1.
+// WholeLifeNSP computes the net single premium for whole life insurance:
+//
+//	A_x = Σ_{t≥1} v^t · (t-1)p_x · q_{x+t-1}
+//
+// The survival factor is required: a death benefit is only paid if the
+// annuitant survives to the start of the year in which death occurs.
 func (a *AnnuityCalculator) WholeLifeNSP(age int, sumAssured float64) float64 {
 	if age < 0 || sumAssured <= 0 {
 		return 0
 	}
 	maxAge := a.mort.MaxAge()
 	nsp := 0.0
+	survival := 1.0
 	for t := 1; t <= maxAge-age+1; t++ {
 		qx := a.mort.Qx(age + t - 1)
-		if qx <= 0 {
-			continue
+		nsp += survival * qx * a.discount.Discount(t)
+		survival *= 1 - qx
+		if survival <= 0 {
+			break
 		}
-		discount := a.discount.Discount(t)
-		nsp += qx * discount
 	}
 	return sumAssured * nsp
 }

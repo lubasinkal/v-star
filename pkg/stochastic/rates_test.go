@@ -250,6 +250,22 @@ func BenchmarkGeneratePathsParallel(b *testing.B) {
 	}
 }
 
+func BenchmarkGeneratePaths100k(b *testing.B) {
+	rg := NewRateGeneratorWithSeed(0.05, 0.02, 0.15, 42)
+	for b.Loop() {
+		_ = rg.GeneratePaths(100000, 10, 1.0)
+	}
+	b.ReportMetric(100000, "paths/op")
+}
+
+func BenchmarkGeneratePathsParallel100k(b *testing.B) {
+	rg := NewRateGeneratorWithSeed(0.05, 0.02, 0.15, 42)
+	for b.Loop() {
+		_ = rg.GeneratePathsParallel(100000, 10, 0, 1.0)
+	}
+	b.ReportMetric(100000, "paths/op")
+}
+
 func ExampleNewRateGeneratorWithSeed() {
 	rg := NewRateGeneratorWithSeed(0.05, 0.02, 0.15, 42)
 	path := rg.GeneratePath(5, 1.0)

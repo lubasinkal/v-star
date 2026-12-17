@@ -4,7 +4,7 @@
 // # AnnuityCalculator
 //
 //	discount := rates.NewRateConverter(0.05)
-//	mort, err := mortality.LoadCSV("mortality.csv")
+//	mort, err := reader.LoadMortalityTable("mortality.csv")
 //	ann := annuities.NewAnnuityCalculator(discount, mort)
 //
 //	// Whole life annuity: $1,000/year at age 65
@@ -26,6 +26,10 @@
 //
 //	// Quick approximation (no mortality table)
 //	approx := annuities.ApproxWholeLifeImmediate(65, 30, 1000, 0.05, mort)
+//
+// The calculator accepts the small MortalityView interface, so a custom
+// survival model or test double works without implementing every method on
+// mortality.MortalityTable.
 //
 // # ContingencyCalculator interface
 //

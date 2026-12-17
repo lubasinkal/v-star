@@ -4,287 +4,270 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/lubasinkal/v-star.svg)](https://pkg.go.dev/github.com/lubasinkal/v-star)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-A fast, zero-dependency actuarial library for Go. Standard library only, Go 1.24+.
+A library-first actuarial engine for Go: rates, mortality, annuities, reserves,
+profit testing, claims, credibility, stochastic paths and risk measures. There
+is no CLI and no binary release; an embeddable HTTP handler is available as an
+optional package.
 
-```
+Go 1.27+, standard library only (`toolchain go1.27.4` in `go.mod`). `go.mod` has no `require` lines: there are no
+runtime, test or example Go dependencies. Python/Node clients and `benchstat`
+are optional external tools and are not needed to build or test the library.
+
+```sh
 go get github.com/lubasinkal/v-star@latest
 ```
 
 ## Quickstart
 
+This complete program compiles with `go run`:
+
 ```go
-tbl, _ := mortality.TableFromLaw("makeham", mortality.Makeham{A: 0.0007, B: 0.00005, C: 1.1}, 110)
-c, _ := mortality.NewCommutation(tbl, 0.04)
-fmt.Println(c.WholeLifeAnnuityDue(65), c.WholeLifePremium(40))
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/lubasinkal/v-star/pkg/annuities"
+	"github.com/lubasinkal/v-star/pkg/mortality"
+	"github.com/lubasinkal/v-star/pkg/rates"
+	"github.com/lubasinkal/v-star/pkg/reader"
+)
+
+func main() {
+	conv := rates.NewRateConverter(0.05)
+	fmt.Printf("PV: %.2f\n", conv.PresentValue(100000, 20))
+
+	qx := make([]float64, 121)
+	for i := range qx {
+		qx[i] = 0.001
+	}
+	qx[120] = 1
+	tbl := mortality.NewTable("example", qx)
+	ann := annuities.NewAnnuityCalculator(conv, tbl)
+	fmt.Printf("Term annuity: %.2f\n", ann.TermImmediate(30, 20, 1000))
+
+	const census = "age,sex,policy_type,sum_assured,term\n30,M,term,100000,20\n45,F,whole,200000,10\n"
+	total := 0.0
+	err := reader.StreamCensusFromReader(strings.NewReader(census), reader.CSVOptions{Header: true},
+		func(r reader.CensusRecord) { total += conv.PresentValue(r.SumAssured, r.Term) })
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Total PV: %.2f\n", total)
+}
 ```
+
+More runnable programs live in [`examples/`](./examples):
+`go run ./examples/quickstart`, `go run ./examples/csv_valuation`,
+`go run ./examples/monte_carlo_risk`, and `go run ./examples/server`.
 
 ## Packages
 
 | Package | Provides |
 |---|---|
-| `rates` | Present value, discount factors, v\*, parallel valuation |
-| `mortality` | Tables, multiple decrements, **commutation functions**, Gompertz / Makeham / de Moivre laws |
-| `annuities` | Whole life, term, deferred annuities |
-| `reserves` | Net / gross premium, prospective, retrospective reserves |
-| `profit` | Profit testing and cashflow projection |
-| `claims` | Chain-ladder and Bornhuetter–Ferguson reserving |
-| `credibility` | Limited-fluctuation, Bühlmann–Straub |
-| `stochastic` | GBM and Vasicek Monte Carlo |
-| `risk` | VaR, CTE, expected shortfall |
-| `reader` / `writer` | Streaming CSV/JSON census I/O |
-| `server` | Optional embeddable HTTP handler (`Server.Handler()`) |
+| `rates` | Discount factors, present value, v\*, annuities-certain, duration, convexity |
+| `mortality` | Tables, multiple decrements, joint life, select tables, commutation functions, parametric laws |
+| `annuities` | Life annuities and net single premiums |
+| `reserves` | Net/gross premium, prospective and retrospective reserves |
+| `profit` | Profit signature, IRR, payback year |
+| `claims` | Chain-ladder and Bornhuetter–Ferguson |
+| `credibility` | Limited fluctuation and Bühlmann–Straub |
+| `stochastic` | GBM and Vasicek Monte Carlo paths |
+| `risk` | VaR, CTE and full risk reports |
+| `reader` | Census/generic CSV streaming, mmap and `io.Reader` sources, mortality CSV loading |
+| `writer` | JSON, CSV and text report output |
+| `concurrency` | Generic worker pool with context cancellation |
+| `server` | Optional embeddable JSON API (`Handler()`) and graceful shutdown |
+| `server/middleware` | CORS, logging, FIFO cache and concurrency limiter |
 
-`v-star` is a library only: the CLI was removed in favour of a focused API. Correctness is checked against published references (e.g. the Taylor–Ashe triangle) and algebraic identities (A_x = 1 − d·ä_x).
+The dependency graph, design rules and pre-1.0 API policy are in
+[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md). Calculation packages do no
+file or network I/O; `reader` and `writer` own data access. Package paths and
+the API shown in this README are intended to remain stable; other signatures
+may still change before v1.0. Breaking changes are recorded in release tags and
+commit history.
 
-## Speed
+### Data access
 
-Benchmarked on an Intel i5-8250U laptop (1.6-3.4 GHz, 8 cores, NVMe SSD). Plugged in.
+| Use | When |
+|---|---|
+| `StreamCensus` | Census rows by callback; auto-detects columns; parallel/mmap on large files |
+| `StreamCensusChunked` | Same parsing with batches of `ChunkSize` records |
+| `StreamCensusFromReader` | Any `io.Reader`: stdin, HTTP body, in-memory CSV |
+| `StreamCSV` / `StreamCSVRaw` | Generic layouts as strings or byte slices |
+| `LoadMortalityTable` / `StreamMortalityCSV` | Mortality tables from `age,qx` or `age,px` CSV |
+| `GetHeaders` | Inspect columns before choosing a parser |
 
-| Benchmark | Time | Throughput |
-|-----------|------|------------|
-| **CSV Parsing** (10M rows, 288 MB) | 0.80s | **12.6M rows/s** |
-| **Present Value** (single call, direct) | 2.6 ns | **380M / second** |
-| **Present Value** (single call, constructor) | 22.8 ns | **44M / second** |
-| **Annuity** (whole life, 90 terms) | 512 ns | **2M / second** |
-| **Monte Carlo** (100k paths, 10 steps) | 27 ms | **3.7M paths/sec** |
-| **Risk Report** (VaR + CTE, 100k losses) | 0.42 ms | **237M losses/sec** |
-| **Valuation** (10M policies, parallel) | 37 ms | **272M policies/sec** |
+**Streaming** reads sequentially with bounded memory. **mmap** maps the file
+read-only; resident pages belong to the OS page cache, not the Go heap.
+**Raw** fields are byte slices valid only during the callback — copy them if
+they must outlive it. `px` columns are cumulative survival probabilities
+(`l_x/l_0`), not one-year `p_x` values.
 
-### CSV Comparison (10M Rows)
+## Extending v-star
 
-| Tool | Time | Memory |
-|------|------|--------|
-| **v-star** (mmap) | **0.80s** | **1.3 GB (OS page cache)** |
-| **v-star** (streaming) | 1.12s | ~0.2 MB |
-| Polars | ~535ms | ~500 MB |
-| Pandas | ~30s | >2 GB |
+The intended usage is **your code around small v-star seams**, not a plugin
+registry. There is no global mutable state and nothing to register. Complete
+runnable example: `go run ./examples/custom_workflow`.
 
-*v-star uses memory-mapped I/O for zero-copy parsing. The mmap path uses OS page cache (lazily paged, released to OS under memory pressure). The streaming path keeps memory constant regardless of file size.*
+| You want to supply | Use |
+|---|---|
+| A custom discount curve | `rates.NewDiscountFunc` or any `rates.DiscountFactor` |
+| A custom mortality law | `mortality.NewFuncTable` or any small package `MortalityView` |
+| A custom stochastic model | Implement `stochastic.PathGenerator` |
+| A custom projection/cashflow engine | Implement `profit.CashflowModel` and call `profit.RunModel` |
+| A cancellable census pipeline | `reader.StreamCensusContext` / `StreamCensusFromReaderContext` |
+| Custom census sources or sinks | `reader.CensusSource` / `writer.RecordWriter` |
+| Custom HTTP endpoints or middleware | `server.WithRoute`, `WithMiddleware`, `WithLogger` |
 
-### Monte Carlo (100k Paths)
+`profit.Run`, `annuities.NewAnnuityCalculator`, `mortality.NewCommutation` and
+the reserve functions all accept small consumer-owned views, so a test double
+or your own type works without wrapping a framework base class. See
+[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the rules.
 
-| Tool | Time | VaR/CTE |
-|------|------|---------|
-| **v-star** | **27ms** | ✓ (with confidence intervals) |
-| Python/Numpy | ~2s | ✓ |
-| R | ~5s | ✓ |
+## Benchmarks
 
----
+Measured on this runner: Linux/arm64, 2× Neoverse-N1 vCPUs, Go 1.27.4,
+`CGO_ENABLED=1`, default `GOMAXPROCS=2`. Results are medians from ten
+interleaved runs (`go test -count=10`) summarised with `benchstat`; the `±`
+values from that run are quoted in the notes. Treat them as evidence for this
+shared 2-vCPU machine only, not a ranking.
 
-## Code Examples
+Fixture: `go run ./cmd/generate -rows 1000000 -seed 42 -out /tmp/census1m.csv`
+writes 1,000,000 rows, 30,188,823 bytes,
+`sha256=fb36f5c6c8f574cb7b499e60c94f0d6c20ce94dd32b1858daaaad1a8b7ddf018`.
+The benchmarks generate the same bytes in a temp directory via
+`internal/benchgen`; no checked-in multi-hundred-MB file is required.
 
-### For Actuarial Students & Professionals
+Reproduce:
 
-You already know the math:
-
-```go
-package main
-
-import (
-    "fmt"
-    "log"
-
-    "github.com/lubasinkal/v-star/pkg/annuities"
-    "github.com/lubasinkal/v-star/pkg/mortality"
-    "github.com/lubasinkal/v-star/pkg/rates"
-    "github.com/lubasinkal/v-star/pkg/reserves"
-)
-
-func main() {
-    // Present value — like Excel's =PV(0.05, 20, 0, -100000)
-    converter := rates.NewRateConverter(0.05)
-    pv := converter.PresentValue(100000, 20)
-    fmt.Printf("PV: %.2f\n", pv) // 37,688.95
-
-    // Build a mortality table inline
-    qx := []float64{0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10}
-    mort := mortality.NewTable("example", qx)
-
-    // Annuity with mortality table
-    ann := annuities.NewAnnuityCalculator(converter, mort)
-    pv = ann.WholeLifeImmediate(65, 1000)
-    fmt.Printf("Annuity PV: %.2f\n", pv)
-
-    // Reserve calculation
-    policy := reserves.PolicySpec{Age: 50, Term: 20, SumAssured: 100000}
-    reserve := reserves.NetPremiumReserve(policy, converter, mort)
-    fmt.Printf("Reserve: %.2f\n", reserve)
-
-    // Multiple decrements (death + lapse combined)
-    death := mortality.NewTable("death", []float64{0, 0.01, 0.02})
-    lapse := mortality.NewTable("lapse", []float64{0, 0.05, 0.10})
-    dt := mortality.NewDecrementTable([]*mortality.Table{death, lapse}, nil)
-    fmt.Printf("Total qx at age 1: %.4f\n", dt.Qx(1))
-    fmt.Printf("Death cause qx at age 1: %.4f\n", dt.QxByCause(1, 0))
-}
+```sh
+go install golang.org/x/perf/cmd/benchstat@latest
+REPS=10 VSTAR_BENCH_OUT=/tmp/opencode/vstar-bench scripts/bench.sh
 ```
 
-### For Developers
+| Operation (benchmark) | Median | Allocations/op | What it measures |
+|---|---:|---:|---|
+| Census CSV, mmap + records (`StreamCensus`) | 261 ms ± 93% / 1M rows (~3.8M rows/s) | ~26 | Full parse and callback, no row limit |
+| Census CSV, minimal callback (`StreamCensusNoStore`) | 147 ms ± 7% / 1M rows (~6.8M rows/s) | ~26 | Parsing only |
+| Generic CSV (`StreamCSV`) | 289 ms ± 10% / 1M rows (~3.5M rows/s) | 6.0M | Quoted-aware fields copied for callbacks |
+| Present value (`PresentValue`) | 2.95 ns ± 1% (~339M/s) | 0 | Table lookup + multiply, one policy |
+| Present value with v\* (`PresentValueStar`) | 23.5 ns ± 2% (~43M/s) | 0 | `(v*)^term` via `math.Pow` |
+| Whole life annuity (`WholeLifeImmediate`) | 627 ns ± 2% (~1.6M/s) | 0 | 90 survival-weighted terms |
+| Whole life NSP (`WholeLifeNSP`) | 689 ns ± 3% (~1.5M/s) | 0 | 91 survival-weighted death terms |
+| Batch PV, serial (`PresentValueBatch`) | 35.2 µs ± 2% / 10k policies (~284M/s) | 0 | Loop over 10k policies |
+| Batch PV, worker pool (`PresentValueWorkerPool`) | 45.0 µs ± 25% / 10k policies (~222M/s) | 6 | Same loop through `concurrency` |
+| Risk report (`ComputeReport`) | 0.56 ms ± 17% / 100k losses (~178M/s) | 0 | Mean, variance, sort, VaR and CTE |
+| GBM paths, serial (`GeneratePaths100k`) | 35.7 ms ± 5% / 100k paths (~2.8M paths/s) | 2 | 100k paths × 10 steps |
+| GBM paths, parallel (`GeneratePathsParallel100k`) | 20.9 ms ± 12% / 100k paths (~4.8M paths/s) | 11 | Same size with worker-local RNGs |
 
-```go
-package main
+Notes:
 
-import (
-    "context"
-    "fmt"
-    "log"
-    "os"
+- `-benchmem` reports Go heap bytes and allocations. For mmap runs, mapped
+  file pages are OS page cache and are deliberately **not** counted as process
+  memory; comparing that number with a dataframe library's resident set is
+  invalid. The mmap median has a wide spread on this shared 2-vCPU runner, so
+  the minimal-callback row is the more stable parsing signal. The worker pool
+  is slower than the serial loop at 10k policies here; the parallel number is
+  shown for honesty, not as a win.
+- Earlier README claims such as "272M policies/s valuation", "237M losses/s",
+  "12.6M rows/s" and single-run Polars/pandas comparisons were not
+  reproducible from this tree and were removed. `/valuation` does batch PV plus
+  optional reserves; the benchmark above measures only the PV loop.
+- Optional cross-tool comparison requires installing external packages first;
+  this repository does not install or vendor them:
 
-    "github.com/lubasinkal/v-star/pkg/concurrency"
-    "github.com/lubasinkal/v-star/pkg/rates"
-    "github.com/lubasinkal/v-star/pkg/reader"
-    "github.com/lubasinkal/v-star/pkg/risk"
-    "github.com/lubasinkal/v-star/pkg/stochastic"
-    "github.com/lubasinkal/v-star/pkg/writer"
-)
+  ```sh
+  python3 -m pip install polars pandas
+  python3 scripts/bench_csv_python.py /tmp/census1m.csv
+  ```
 
-func main() {
-    converter := rates.NewRateConverter(0.05)
-
-    // Vasicek mean-reverting rates (instead of GBM)
-    vg := stochastic.NewVasicekGenerator(0.05, 0.04, 0.5, 0.02)
-    path := vg.GeneratePath(10, 1.0)
-    fmt.Println("Vasicek final rate:", path[10])
-
-    // Monte Carlo + VaR with confidence intervals
-    rg := stochastic.NewRateGeneratorWithSeed(0.05, 0.02, 0.15, 42)
-    paths := rg.GeneratePaths(100000, 10, 1.0)
-    losses := make([]float64, len(paths))
-    for i, p := range paths {
-        losses[i] = 1000000 * (0.05/p[10] - 1)
-        if losses[i] < 0 {
-            losses[i] = 0
-        }
-    }
-    report := risk.ComputeReport(losses)
-    fmt.Printf("VaR 95%%: %.2f, CTE 95%%: %.2f\n", report.VaR95, report.CTE95)
-
-    // Stream census records (simulating from memory)
-    records := []reader.CensusRecord{
-        {Age: 30, Sex: "M", PolicyType: "term", SumAssured: 100000, Term: 20},
-        {Age: 45, Sex: "F", PolicyType: "whole", SumAssured: 200000, Term: 15},
-    }
-
-    // Generic parallel worker pool with context cancellation
-    wp := concurrency.NewWorkerPool(4, func(r reader.CensusRecord) float64 {
-        return converter.PresentValue(r.SumAssured, r.Term)
-    })
-    totalPV := wp.ProcessBatch(records)
-    fmt.Printf("Total PV: %.2f\n", totalPV)
-
-    ctx := context.Background()
-    result, err := wp.ProcessBatchContext(ctx, records)
-    if err != nil {
-        log.Fatal(err)
-    }
-    fmt.Printf("Context result: %.2f\n", result)
-
-    // Monte Carlo parallel — concrete types satisfy PathGenerator implicitly
-    gen := stochastic.NewRateGenerator(0.05, 0.02, 0.15)
-    paths = gen.GeneratePathsParallel(100000, 10, 0, 1.0)
-    fmt.Printf("Generated %d paths in parallel\n", len(paths))
-
-    // Pick output format at runtime
-    w := writer.NewRecordWriter(os.Stdout, "json")
-    defer w.Close()
-    w.WriteRecord(writer.Record{
-        Age: 30, Sex: "M", SumAssured: 100000, Term: 20, PresentValue: 37688.95,
-    })
-}
-```
-
-### CSV Reader — Which one to use
-
-| Function | When to use |
-|----------|-------------|
-| `StreamCensus` | Process an actuarial census CSV row by row (auto-detects columns); accumulate your own metrics |
-| `StreamCensusChunked` | Batch processing (database inserts, API calls) |
-| `StreamCensusFromReader` | Stream census data from any `io.Reader` (stdin, HTTP body, in-memory) |
-| `StreamCSV` | Generic CSV with string fields (non-standard column layout) |
-| `StreamCSVRaw` | Generic CSV with zero-allocation byte slices |
-| `GetHeaders` | Inspect column headers before deciding parsing strategy |
-
-**All standard library. Zero external dependencies.**
-
----
+  The script prints package versions, five-run median/min/max and peak process
+  RSS. No Polars/pandas numbers are quoted here because they were not measured
+  in the reported environment.
 
 ## HTTP API
 
-Embed the handler in your own program:
+The server is optional. Embed `Handler()` in your own `http.Server`, or call
+`StartWithGracefulShutdown()` from a small `main`:
 
 ```go
-srv := server.New(":8080")
+srv := server.New(":8080", server.WithCacheSize(500))
 http.ListenAndServe(":8080", srv.Handler())
 ```
 
-All endpoints return JSON. The server includes CORS (cross-origin), request logging, and graceful shutdown on Ctrl+C.
+`go run ./examples/server` starts it on port 8080. All endpoints return JSON.
 
 | Endpoint | Method | Description |
-|----------|--------|-------------|
+|---|---|---|
 | `/health` | GET | Health check |
-| `/value` | POST | Present value calculation (batch records) |
-| `/simulate` | POST | Stochastic simulation — GBM or Vasicek + risk metrics (VaR, CTE) |
-| `/annuity` | POST | Life-contingent annuity and net single premium calculations |
-| `/reserve` | POST | Policy reserve calculations (net/gross/premium/prospective/retrospective) |
+| `/value` | POST | Batch present values, optional v\* and workers |
+| `/simulate` | POST | GBM or Vasicek paths plus risk metrics |
+| `/annuity` | POST | Life annuities and net single premiums |
+| `/reserve` | POST | Net/gross/premium/prospective/retrospective reserves |
+| `/profit` | POST | Profit testing (signature, IRR, payback) |
+| `/valuation` | POST | Batch PV plus optional per-record reserves |
 
-### Examples
-
-```bash
-# Present value
+```sh
 curl -s -X POST http://localhost:8080/value \
-  -H "Content-Type: application/json" \
+  -H 'Content-Type: application/json' \
   -d '{"interest_rate":0.05,"records":[{"sum_assured":100000,"term":20}]}'
 
-# Monte Carlo
 curl -s -X POST http://localhost:8080/simulate \
-  -H "Content-Type: application/json" \
+  -H 'Content-Type: application/json' \
   -d '{"num_paths":10000,"steps":10,"initial_rate":0.05,"drift":0.02,"volatility":0.15}'
 
-# Annuity
 curl -s -X POST http://localhost:8080/annuity \
-  -H "Content-Type: application/json" \
-  -d '{"interest_rate":0.05,"qxs":[0.001],"age":30,"amount":1000,"computation":"whole_life_immediate"}'
+  -H 'Content-Type: application/json' \
+  -d '{"interest_rate":0.05,"qxs":[0.001,0.002,0.003,0.004,1],"age":2,"amount":1000,"computation":"whole_life_immediate"}'
 
-# Reserve
 curl -s -X POST http://localhost:8080/reserve \
-  -H "Content-Type: application/json" \
-  -d '{"interest_rate":0.05,"qxs":[0.001],"age":30,"term":20,"sum_assured":100000,"method":"net_premium"}'
+  -H 'Content-Type: application/json' \
+  -d '{"interest_rate":0.05,"qxs":[0.001,0.002,0.003,0.004,1],"age":2,"term":2,"sum_assured":100000,"method":"net_premium"}'
+
+curl -s -X POST http://localhost:8080/profit \
+  -H 'Content-Type: application/json' \
+  -d '{"earned_rate":0.05,"discount_rate":0.08,"qxs":[0.01,0.01,0.01],"age":2,"term":2,"sum_assured":100000,"premium":5000}'
+
+curl -s -X POST http://localhost:8080/valuation \
+  -H 'Content-Type: application/json' \
+  -d '{"interest_rate":0.05,"records":[{"age":30,"sum_assured":100000,"term":20}]}'
 ```
 
-### Python
+Python example (the `/simulate` response also includes `mean`, `std_dev` and
+`processing_ms`; `paths` is present only with `"include_paths":true`):
 
 ```python
 import requests
 
-# Present value
-resp = requests.post("http://localhost:8080/value", json={
-    "interest_rate": 0.05,
-    "records": [{"sum_assured": 100000, "term": 20}]
-})
-print(resp.json())
-
-# Monte Carlo
 resp = requests.post("http://localhost:8080/simulate", json={
-    "num_paths": 100000, "steps": 10,
-    "initial_rate": 0.05, "drift": 0.02, "volatility": 0.15
+    "num_paths": 10000, "steps": 10,
+    "initial_rate": 0.05, "drift": 0.02, "volatility": 0.15,
 })
-print(resp.json())  # {"var_95": ..., "cte_95": ...}
-
+data = resp.json()
+print(data["var_95"], data["cte_95"])
 ```
 
-**v-star's HTTP API works from any language** — Python, R, JavaScript,
-TypeScript, Excel VBA, Julia, Rust, etc. See
-[examples/api-clients/](./examples/api-clients/) for full examples in
-Python, R, JavaScript, TypeScript, and cURL.
+Runnable clients: [`examples/api-clients/example.py`](./examples/api-clients/example.py)
+(Python, `requests`), [`example.js`](./examples/api-clients/example.js)
+(JavaScript, Node 18+) and [`curl.sh`](./examples/api-clients/curl.sh).
 
----
+## Development
 
-## Contributing
+```sh
+go fmt ./...
+go vet ./...
+go test ./...                 # includes race in CI
+go test -race ./...
+scripts/bench.sh              # optional, deterministic
+```
 
-PRs welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md). Found a bug? [Open an issue](https://github.com/lubasinkal/v-star/issues).
+Contributions are welcome: see [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md).
+Add a table-driven test with a reference value or algebraic identity for every
+formula change, and a failing regression test before fixing a calculation bug.
+See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the design rules.
+Security reports go through [`SECURITY.md`](./SECURITY.md).
 
----
-
-## License
-
-MIT — do whatever you want with it. See [LICENSE](./LICENSE).
+MIT licensed; see [LICENSE](./LICENSE).

@@ -250,6 +250,17 @@ func BenchmarkTermImmediate(b *testing.B) {
 	}
 }
 
+func BenchmarkWholeLifeNSP(b *testing.B) {
+	qx := make([]float64, 120)
+	mort := mortality.NewTable("bench", qx)
+	converter := rates.NewRateConverter(0.04)
+	calc := NewAnnuityCalculator(converter, mort)
+
+	for b.Loop() {
+		_ = calc.WholeLifeNSP(30, 100000)
+	}
+}
+
 func TestWholeLifeNSP_ExactValues(t *testing.T) {
 	// Uniform 10% mortality, i=0
 	qx := []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1}
@@ -257,12 +268,41 @@ func TestWholeLifeNSP_ExactValues(t *testing.T) {
 	converter := rates.NewRateConverter(0.0)
 	calc := NewAnnuityCalculator(converter, mort)
 
-	// A_x = sum(q(x+t-1) * v^t)
-	// With i=0, v=1. A_0 = 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 + 0.1*1 = 0.6
+	// A_x = Σ v^t · (t-1)p_x · q_{x+t-1}. With i=0, v=1, so
+	// A_0 = 0.1 · (1 + 0.9 + 0.9² + 0.9³ + 0.9⁴ + 0.9⁵).
 	got := calc.WholeLifeNSP(0, 1000)
-	expected := 1000.0 * 0.6
+	expected := 0.0
+	survival := 1.0
+	for range 6 {
+		expected += 1000.0 * survival * 0.1
+		survival *= 0.9
+	}
 	if !floatEquals(got, expected) {
 		t.Errorf("WholeLifeNSP(0,1000) = %.6f, want %.6f", got, expected)
+	}
+}
+
+func TestWholeLifeNSP_MatchesCommutation(t *testing.T) {
+	// Whole-life assurance must equal the commutation value A_x = M_x / D_x.
+	tbl, err := mortality.TableFromLaw("makeham", mortality.Makeham{A: 0.0007, B: 0.00005, C: 1.1}, 110)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rate = 0.04
+	comm, err := mortality.NewCommutation(tbl, rate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calc := NewAnnuityCalculator(rates.NewRateConverter(rate), tbl)
+
+	for _, age := range []int{0, 30, 45, 65, 90} {
+		t.Run(fmt.Sprintf("age=%d", age), func(t *testing.T) {
+			got := calc.WholeLifeNSP(age, 100000)
+			want := comm.WholeLifeAssurance(age) * 100000
+			if math.Abs(got-want) > 1e-6 {
+				t.Errorf("WholeLifeNSP(%d) = %.6f, commutation A_x = %.6f", age, got, want)
+			}
+		})
 	}
 }
 

@@ -20,7 +20,11 @@ type ConcurrencyLimiter struct {
 
 // NewConcurrencyLimiter creates a limiter with max concurrent slots
 // and a timeout for how long a request waits before getting 503.
+// Non-positive max values use a single slot.
 func NewConcurrencyLimiter(max int, timeout time.Duration) *ConcurrencyLimiter {
+	if max <= 0 {
+		max = 1
+	}
 	return &ConcurrencyLimiter{
 		sem:     make(chan struct{}, max),
 		timeout: timeout,

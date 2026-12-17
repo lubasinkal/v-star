@@ -7,18 +7,49 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 )
 
-// cachedResponse holds the serialized response for cache hits.
+const defaultCacheSize = 1000
+
+// cachedResponse holds a serialized successful response for cache hits.
 type cachedResponse struct {
 	header     http.Header
 	statusCode int
 	body       []byte
 }
 
-// Cache caches successful (200) responses for idempotent handlers.
+// responseRecorder captures handler output without importing net/http/httptest
+// into production code.
+type responseRecorder struct {
+	header      http.Header
+	body        bytes.Buffer
+	statusCode  int
+	wroteHeader bool
+}
+
+func newResponseRecorder() *responseRecorder {
+	return &responseRecorder{header: make(http.Header), statusCode: http.StatusOK}
+}
+
+func (r *responseRecorder) Header() http.Header { return r.header }
+
+func (r *responseRecorder) WriteHeader(statusCode int) {
+	if r.wroteHeader {
+		return
+	}
+	r.statusCode = statusCode
+	r.wroteHeader = true
+}
+
+func (r *responseRecorder) Write(p []byte) (int, error) {
+	if !r.wroteHeader {
+		r.WriteHeader(http.StatusOK)
+	}
+	return r.body.Write(p)
+}
+
+// Cache caches successful (HTTP 200) responses for idempotent handlers.
 // Entries are evicted in FIFO order when the size limit is reached.
 type Cache struct {
 	mu      sync.RWMutex
@@ -28,8 +59,12 @@ type Cache struct {
 	maxBody int64
 }
 
-// NewCache creates a cache with the given maximum number of entries.
+// NewCache creates a cache holding at most maxSize entries. Non-positive
+// sizes use a default of 1000.
 func NewCache(maxSize int) *Cache {
+	if maxSize <= 0 {
+		maxSize = defaultCacheSize
+	}
 	return &Cache{
 		entries: make(map[string]*cachedResponse),
 		maxSize: maxSize,
@@ -38,6 +73,7 @@ func NewCache(maxSize int) *Cache {
 }
 
 // Wrap returns an http.Handler that caches responses for identical requests.
+// Hits are indicated with an X-Cache: hit header.
 func (c *Cache) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, c.maxBody))
@@ -47,39 +83,34 @@ func (c *Cache) Wrap(next http.Handler) http.Handler {
 			return
 		}
 
-		// Restore body for downstream handlers.
+		// Restore the body for downstream handlers.
 		r.Body = io.NopCloser(bytes.NewReader(body))
-
 		key := cacheKey(r.URL.Path, body)
 
-		// Fast path: check cache.
 		c.mu.RLock()
-		if entry, ok := c.entries[key]; ok {
-			c.mu.RUnlock()
+		entry, ok := c.entries[key]
+		c.mu.RUnlock()
+		if ok {
 			copyHeaders(w.Header(), entry.header)
 			w.Header().Set("X-Cache", "hit")
 			w.WriteHeader(entry.statusCode)
 			w.Write(entry.body)
 			return
 		}
-		c.mu.RUnlock()
 
-		// Slow path: run the handler and capture its output.
-		rec := httptest.NewRecorder()
+		rec := newResponseRecorder()
 		next.ServeHTTP(rec, r)
 
-		// Copy response to client.
-		copyHeaders(w.Header(), rec.Header())
+		copyHeaders(w.Header(), rec.header)
 		w.Header().Set("X-Cache", "miss")
-		w.WriteHeader(rec.Code)
-		w.Write(rec.Body.Bytes())
+		w.WriteHeader(rec.statusCode)
+		w.Write(rec.body.Bytes())
 
-		// Store on success.
-		if rec.Code == http.StatusOK {
+		if rec.statusCode == http.StatusOK {
 			c.set(key, &cachedResponse{
-				header:     cloneHeaders(rec.Header()),
-				statusCode: rec.Code,
-				body:       rec.Body.Bytes(),
+				header:     cloneHeaders(rec.header),
+				statusCode: rec.statusCode,
+				body:       bytes.Clone(rec.body.Bytes()),
 			})
 		}
 	})
@@ -92,13 +123,11 @@ func (c *Cache) set(key string, entry *cachedResponse) {
 	if _, ok := c.entries[key]; ok {
 		return
 	}
-
 	if len(c.entries) >= c.maxSize {
 		oldest := c.order[0]
 		delete(c.entries, oldest)
 		c.order = c.order[1:]
 	}
-
 	c.entries[key] = entry
 	c.order = append(c.order, key)
 }

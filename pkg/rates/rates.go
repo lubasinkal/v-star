@@ -8,8 +8,11 @@ type DiscountFactor interface {
 	Discount(term int) float64
 }
 
-// RateConverter performs interest rate conversions and present value calculations.
-// It pre-computes a dynamically-growing discount table for fast lookups.
+// RateConverter performs interest rate conversions and present value
+// calculations. It pre-computes a discount table for fast lookups. The table
+// grows on demand, so sharing one instance between goroutines is only safe when
+// all requested terms are within the initial table (0..100); otherwise give
+// each goroutine its own converter.
 type RateConverter struct {
 	discountTable []float64
 	EffectiveRate float64

@@ -5,6 +5,14 @@ import (
 	"math"
 )
 
+// CommutationSource is the consumer-owned slice of mortality data needed to
+// build commutation columns. Table, DecrementTable and custom lx providers
+// satisfy it.
+type CommutationSource interface {
+	Lx(age int) float64
+	MaxAge() int
+}
+
 // Commutation holds pre-computed commutation functions for a mortality table
 // at a fixed annual effective interest rate i, with v = 1/(1+i):
 //
@@ -20,7 +28,7 @@ type Commutation struct {
 
 // NewCommutation builds commutation columns for t at interest rate i.
 // It returns an error if t is nil/empty or i <= -1 or not finite.
-func NewCommutation(t MortalityTable, i float64) (*Commutation, error) {
+func NewCommutation(t CommutationSource, i float64) (*Commutation, error) {
 	if t == nil || t.MaxAge() < 0 {
 		return nil, errors.New("mortality: empty table")
 	}
