@@ -250,6 +250,17 @@ func BenchmarkTermImmediate(b *testing.B) {
 	}
 }
 
+func BenchmarkWholeLifeNSP(b *testing.B) {
+	qx := make([]float64, 120)
+	mort := mortality.NewTable("bench", qx)
+	converter := rates.NewRateConverter(0.04)
+	calc := NewAnnuityCalculator(converter, mort)
+
+	for b.Loop() {
+		_ = calc.WholeLifeNSP(30, 100000)
+	}
+}
+
 func TestWholeLifeNSP_ExactValues(t *testing.T) {
 	// Uniform 10% mortality, i=0
 	qx := []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1}

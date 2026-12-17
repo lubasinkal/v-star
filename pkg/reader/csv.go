@@ -27,12 +27,6 @@ type CSVOptions struct {
 	Delimiter    byte
 }
 
-// parseStats tracks CSV parsing statistics.
-type parseStats struct {
-	rowsRead    int
-	rowsSkipped int
-}
-
 // csvJob represents a byte-range chunk to process in parallel.
 type csvJob struct {
 	id    int

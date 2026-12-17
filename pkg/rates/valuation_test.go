@@ -54,9 +54,17 @@ func TestPresentValueStar(t *testing.T) {
 }
 
 func BenchmarkPresentValue(b *testing.B) {
-	converter := RateConverter{EffectiveRate: 0.05}
+	converter := NewRateConverter(0.05)
 
 	for b.Loop() {
 		_ = converter.PresentValue(1000, 10)
+	}
+}
+
+func BenchmarkPresentValueStar(b *testing.B) {
+	converter := NewRateConverter(0.05)
+
+	for b.Loop() {
+		_ = converter.PresentValueStar(1000, 10, 0.02)
 	}
 }

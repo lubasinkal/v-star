@@ -159,6 +159,7 @@ func BenchmarkComputeReport(b *testing.B) {
 		copy(buf, base)
 		ComputeReport(buf)
 	}
+	b.ReportMetric(float64(len(base)), "losses/op")
 }
 
 func ExampleVaR() {
