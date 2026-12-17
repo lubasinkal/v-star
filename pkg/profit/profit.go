@@ -94,136 +94,64 @@ type Results struct {
 	PaybackYear int
 }
 
-// Run executes a profit test for the given policy and assumptions.
-// Returns a Results struct with the full profit signature and metrics.
+// Run executes a profit test for the given policy and assumptions. It builds
+// the default cashflow model and delegates to RunModel; use RunModel directly
+// when you supply your own cashflows.
 func Run(policy Policy, assumptions Assumptions) Results {
 	term := policy.Term
-	if term <= 0 || policy.Age < 0 || assumptions.Mortality == nil {
+	earnedRate, discountRate := assumptions.EarnedRate, assumptions.DiscountRate
+	if term <= 0 || policy.Age < 0 || assumptions.Mortality == nil ||
+		!validRate(earnedRate) || !validRate(discountRate) {
 		return Results{}
 	}
 
 	mort := assumptions.Mortality
-	earnedRate := assumptions.EarnedRate
-	discountRate := assumptions.DiscountRate
-
-	// Pre-compute discount factors
-	disc := rates.NewRateConverter(discountRate)
-
-	// Pre-compute survival probabilities
 	px := make([]float64, term+1)
 	px[0] = 1.0 // probability in force at issue
 	for t := 1; t <= term; t++ {
 		px[t] = px[t-1] * mort.Px(policy.Age+t-1, 1)
 	}
 
-	// Pre-compute reserve values per year (net premium reserve)
 	reserve := make([]float64, term+1)
 	reserve[term] = 0 // no reserve after term ends
 	if assumptions.ReserveEnabled && policy.Premium > 0 {
-		r := rates.NewRateConverter(earnedRate)
-		reserve = computeReserves(policy, r, mort)
+		reserve = computeReserves(policy, rates.NewRateConverter(earnedRate), mort)
 	}
 
-	// Build profit vector and signature
-	profitVector := make([]float64, term)
-	profitSignature := make([]float64, term)
-	cumulative := make([]float64, term)
-	pvProfits := 0.0
-	pvPremiums := 0.0
-
+	growth := 1 + earnedRate
+	model := make(CashflowSlice, term)
 	for t := range term {
 		age := policy.Age + t
-		qx := mort.Qx(age)
-		p := mort.Px(age, 1) // 1-year survival
-
-		// --- Cashflows at start of year t ---
-
-		// Premium received (start of year, if policy in force)
-		premiumIncome := policy.Premium
-
-		// Commission on premium
 		commissionRate := assumptions.CommissionRate
 		if assumptions.CommissionYears > 0 && t >= assumptions.CommissionYears {
 			commissionRate = 0
 		}
-		commission := premiumIncome * commissionRate
-
-		// Acquisition expense (year 0 only) or inflated renewal expense
 		yearExpense := assumptions.RenewalExpense * math.Pow(1+assumptions.ExpenseInflation, float64(t))
 		if t == 0 {
-			yearExpense += assumptions.Expenses // acquisition at issue
+			yearExpense += assumptions.Expenses
 		}
-
-		// Opening reserve
 		openingReserve := reserve[t]
+		closingReserve := reserve[t+1] * mort.Px(age, 1)
 
-		// Cash at start of year, before interest
-		startCash := openingReserve + premiumIncome - commission - yearExpense
-
-		// Investment income earned during year
-		investmentIncome := startCash * earnedRate
-
-		// --- Cashflows at end of year t ---
-
-		// Claims paid
-		claims := policy.SumAssured * qx
-
-		// Closing reserve for survivors
-		closingReserve := reserve[t+1] * p
-
-		// Profit at end of year (per policy in force at start of year)
-		profitEndYear := startCash + investmentIncome - claims - closingReserve
-
-		// Per-policy-in-force profit
-		profitVector[t] = profitEndYear
-
-		// Profit per policy issued (discounted for survivorship)
-		profitSig := profitEndYear * px[t]
-		profitSignature[t] = profitSig
-
-		// Cumulative undiscounted
-		if t == 0 {
-			cumulative[t] = profitSig
-		} else {
-			cumulative[t] = cumulative[t-1] + profitSig
-		}
-
-		// Discounted profit at risk discount rate (end of year)
-		pvProfits += profitSig * disc.Discount(t+1)
-
-		// PV of premium (at start of year = discounted 1 less period)
-		pvPremiums += policy.Premium * px[t] * disc.Discount(t)
-	}
-
-	// Profit margin
-	profitMargin := 0.0
-	if pvPremiums > 0 {
-		profitMargin = pvProfits / pvPremiums
-	}
-
-	// Payback year (discounted)
-	paybackYear := 0
-	cumDiscounted := 0.0
-	for t := range term {
-		cumDiscounted += profitSignature[t] * disc.Discount(t+1)
-		if cumDiscounted > 0 && paybackYear == 0 {
-			paybackYear = t + 1
+		// Fold reserve movements into Expenses so the model formula
+		// (Premium − Expenses)·(1+i) − Claims reproduces the original
+		// start-of-year cashflow and closing reserve exactly.
+		expenses := policy.Premium*commissionRate + yearExpense -
+			openingReserve + closingReserve/growth
+		model[t] = Cashflow{
+			Time:     t,
+			Premium:  policy.Premium,
+			Expenses: expenses,
+			Claims:   policy.SumAssured * mort.Qx(age),
+			Survival: px[t],
 		}
 	}
 
-	// IRR (Illinois root finding)
-	irr := findIRR(profitSignature, assumptions.DiscountRate)
-
-	return Results{
-		ProfitSignature:  profitSignature,
-		CumulativeProfit: cumulative,
-		ProfitVector:     profitVector,
-		PVOfProfits:      pvProfits,
-		PVOfPremiums:     pvPremiums,
-		ProfitMargin:     profitMargin,
-		IRR:              irr,
-		PaybackYear:      paybackYear,
+	results, err := RunModel(model, earnedRate, discountRate)
+	if err != nil {
+		return Results{}
 	}
+	return results
 }
 
 // computeReserves calculates the net premium reserve for each policy year.
