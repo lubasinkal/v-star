@@ -86,8 +86,8 @@ The dependency graph, design rules and pre-1.0 API policy are in
 [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md). Calculation packages do no
 file or network I/O; `reader` and `writer` own data access. Package paths and
 the API shown in this README are intended to remain stable; other signatures
-may still change before v1.0, and removed symbols are documented in the
-[changelog](./CHANGELOG.md).
+may still change before v1.0. Breaking changes are recorded in release tags and
+commit history.
 
 ### Data access
 

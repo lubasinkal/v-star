@@ -1,4 +1,4 @@
 - [ ] Tests added (table-driven; cite a reference value where possible)
 - [ ] `go fmt ./... && go vet ./... && go test -race ./...` pass
 - [ ] Doc comments with formulas on exported symbols
-- [ ] CHANGELOG.md updated under Unreleased
+- [ ] README/docs/ARCHITECTURE.md updated if public API or design changed

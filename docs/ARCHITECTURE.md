@@ -82,8 +82,8 @@ The complete composition example is `examples/custom_workflow/main.go`.
 - Changeable before v1.0: additional options, error wording, internal
   packages, performance details and signatures not shown in the README.
 - Deprecated symbols stay for one minor release with a doc comment saying what
-  to use instead. Breaking changes are listed under `Changed`/`Removed` in
-  `CHANGELOG.md`.
+  to use instead. Breaking changes are recorded in release tags and commit
+  history.
 - Full exported surface is available with `go doc ./pkg/...`; this note and
   the README supersede the old, stale `API_FREEZE_AUDIT.md`.
 
