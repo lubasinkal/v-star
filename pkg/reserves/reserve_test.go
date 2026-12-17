@@ -99,6 +99,28 @@ func TestProspectiveReserve_GenericPath(t *testing.T) {
 	}
 }
 
+func TestNetPremiumReserve_MatchesProspectiveAtEndOfFirstYear(t *testing.T) {
+	// With the net level premium P = SA·A¹_{x:n} / ä_{x:n}, the reserve at
+	// the end of year 1 for a surviving policy is SA·A¹_{x+1:n-1} − P·ä_{x+1:n-1}.
+	tbl, err := mortality.TableFromLaw("makeham", mortality.Makeham{A: 0.0007, B: 0.00005, C: 1.1}, 110)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disc := rates.NewRateConverter(0.05)
+	calc := annuities.NewAnnuityCalculator(disc, tbl)
+
+	sa := 100000.0
+	const age, term = 30, 10
+	netPremium := calc.TermNSP(age, term, sa) / calc.TermDue(age, term, 1)
+	want := ProspectiveReserve(
+		PolicySpec{Age: age + 1, Term: term - 1, SumAssured: sa, Premium: netPremium}, disc, tbl)
+
+	got := NetPremiumReserve(PolicySpec{Age: age, Term: term, SumAssured: sa}, disc, tbl)
+	if math.Abs(got-want) > 1e-6 {
+		t.Fatalf("NetPremiumReserve = %.6f, prospective V_1 = %.6f", got, want)
+	}
+}
+
 func TestNetPremiumReserve_GenericPath(t *testing.T) {
 	mort := zeroMortalityTable(120)
 	discount := mockDiscount{rate: 0.05}
