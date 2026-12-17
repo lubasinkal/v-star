@@ -34,5 +34,6 @@ Benchmarks: `scripts/bench.sh` (deterministic fixture; `REPS=10` for reported fi
 ## Docs
 
 `README.md` is the user-facing source of truth. `docs/ARCHITECTURE.md`
-records design rules; `SECURITY.md` covers vulnerability reports. There is no
-graphify step and no generated knowledge graph in this repository.
+records design rules; `.github/CONTRIBUTING.md` covers contributions;
+`SECURITY.md` covers vulnerability reports. There is no graphify step and no
+generated knowledge graph in this repository.

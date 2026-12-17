@@ -264,10 +264,10 @@ go test -race ./...
 scripts/bench.sh              # optional, deterministic
 ```
 
-Contributions are welcome: open an issue or pull request. Add a table-driven
-test with a reference value or algebraic identity for every formula change,
-and a failing regression test before fixing a calculation bug. See
-[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the design rules. Security
-reports go through [`SECURITY.md`](./SECURITY.md).
+Contributions are welcome: see [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md).
+Add a table-driven test with a reference value or algebraic identity for every
+formula change, and a failing regression test before fixing a calculation bug.
+See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the design rules.
+Security reports go through [`SECURITY.md`](./SECURITY.md).
 
 MIT licensed; see [LICENSE](./LICENSE).
