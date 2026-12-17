@@ -2,9 +2,17 @@ package reserves
 
 import (
 	"github.com/lubasinkal/v-star/pkg/annuities"
-	"github.com/lubasinkal/v-star/pkg/mortality"
 	"github.com/lubasinkal/v-star/pkg/rates"
 )
+
+// MortalityView is the consumer-owned slice of mortality data needed by this
+// package. It is deliberately smaller than mortality.MortalityTable so users
+// can supply their own survival model without extra methods.
+type MortalityView interface {
+	Qx(age int) float64
+	Px(age int, term int) float64
+	MaxAge() int
+}
 
 // PolicySpec defines the parameters for a life insurance policy.
 type PolicySpec struct {
@@ -19,7 +27,7 @@ type PolicySpec struct {
 // equivalence principle; PolicySpec.Premium is ignored.
 //
 // Use NetPremiumReserveAt for an explicit valuation date.
-func NetPremiumReserve(policy PolicySpec, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+func NetPremiumReserve(policy PolicySpec, discount rates.DiscountFactor, mort MortalityView) float64 {
 	return NetPremiumReserveAt(policy, 1, discount, mort)
 }
 
@@ -34,7 +42,7 @@ func NetPremiumReserve(policy PolicySpec, discount rates.DiscountFactor, mort mo
 //
 // where A¹ is the term-insurance NSP and ä is the annuity-due. At t = 0 the
 // equivalence principle gives V_0 = 0.
-func NetPremiumReserveAt(policy PolicySpec, duration int, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+func NetPremiumReserveAt(policy PolicySpec, duration int, discount rates.DiscountFactor, mort MortalityView) float64 {
 	age, term, sa := policy.Age, policy.Term, policy.SumAssured
 	if age < 0 || term <= 0 || sa <= 0 || duration < 0 || duration >= term {
 		return 0
@@ -56,7 +64,7 @@ func NetPremiumReserveAt(policy PolicySpec, duration int, discount rates.Discoun
 }
 
 // GrossPremiumReserve calculates the gross premium reserve (NPR + expense reserve).
-func GrossPremiumReserve(policy PolicySpec, expenses float64, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+func GrossPremiumReserve(policy PolicySpec, expenses float64, discount rates.DiscountFactor, mort MortalityView) float64 {
 	npr := NetPremiumReserve(policy, discount, mort)
 
 	annuityCalc := annuities.NewAnnuityCalculator(discount, mort)
@@ -70,7 +78,7 @@ func GrossPremiumReserve(policy PolicySpec, expenses float64, discount rates.Dis
 //
 // Uses the term insurance NSP (death benefit weighted by mortality probability)
 // for benefits and a term annuity-due (payments at start of year) for premiums.
-func ProspectiveReserve(policy PolicySpec, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+func ProspectiveReserve(policy PolicySpec, discount rates.DiscountFactor, mort MortalityView) float64 {
 	age := policy.Age
 	term := policy.Term
 	sa := policy.SumAssured
@@ -96,7 +104,7 @@ func ProspectiveReserve(policy PolicySpec, discount rates.DiscountFactor, mort m
 //
 // Each year: premiums collected, interest earned, death claims paid,
 // then the remaining assets are spread across survivors.
-func RetrospectiveReserve(policy PolicySpec, discount rates.DiscountFactor, mort mortality.MortalityTable) float64 {
+func RetrospectiveReserve(policy PolicySpec, discount rates.DiscountFactor, mort MortalityView) float64 {
 	age := policy.Age
 	term := policy.Term
 	sa := policy.SumAssured

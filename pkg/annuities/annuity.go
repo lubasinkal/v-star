@@ -1,9 +1,17 @@
 package annuities
 
 import (
-	"github.com/lubasinkal/v-star/pkg/mortality"
 	"github.com/lubasinkal/v-star/pkg/rates"
 )
+
+// MortalityView is the consumer-owned slice of mortality data needed by this
+// package. Any type with these three methods can be used, including a
+// mortality.Table, a custom select table, or a test double.
+type MortalityView interface {
+	Qx(age int) float64
+	Px(age int, term int) float64
+	MaxAge() int
+}
 
 // ContingencyCalculator computes annuity values and insurance net single premiums.
 // It composes a DiscountFactor and MortalityTable to compute present values of
@@ -24,11 +32,11 @@ type ContingencyCalculator interface {
 // AnnuityCalculator computes annuity values using a discount factor and mortality table.
 type AnnuityCalculator struct {
 	discount rates.DiscountFactor
-	mort     mortality.MortalityTable
+	mort     MortalityView
 }
 
 // NewAnnuityCalculator creates an AnnuityCalculator from a DiscountFactor and MortalityTable.
-func NewAnnuityCalculator(discount rates.DiscountFactor, mort mortality.MortalityTable) *AnnuityCalculator {
+func NewAnnuityCalculator(discount rates.DiscountFactor, mort MortalityView) *AnnuityCalculator {
 	return &AnnuityCalculator{
 		discount: discount,
 		mort:     mort,
@@ -147,7 +155,7 @@ func (a *AnnuityCalculator) DeferredTerm(age int, deferment int, term int, amoun
 
 // ApproxWholeLifeImmediate computes an approximate term annuity using a direct
 // interest rate rather than a RateConverter. Useful for quick estimates.
-func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort mortality.MortalityTable) float64 {
+func ApproxWholeLifeImmediate(age int, term int, amount float64, i float64, mort MortalityView) float64 {
 	if age < 0 || amount <= 0 || i < 0 || term <= 0 {
 		return 0
 	}

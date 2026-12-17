@@ -3,14 +3,20 @@ package profit
 import (
 	"math"
 
-	"github.com/lubasinkal/v-star/pkg/mortality"
 	"github.com/lubasinkal/v-star/pkg/rates"
 )
+
+// MortalityView is the consumer-owned slice of mortality data used by the
+// default profit model. Custom models do not need it.
+type MortalityView interface {
+	Qx(age int) float64
+	Px(age int, term int) float64
+}
 
 // Assumptions defines the economic and expense assumptions for a profit test.
 type Assumptions struct {
 	// Mortality table for survival / death probabilities.
-	Mortality mortality.MortalityTable
+	Mortality MortalityView
 
 	// EarnedRate is the rate of investment return earned on assets (i).
 	// Used to accumulate cashflows within each projection year.
@@ -223,7 +229,7 @@ func Run(policy Policy, assumptions Assumptions) Results {
 // computeReserves calculates the net premium reserve for each policy year.
 // Returns a slice where reserve[t] is the reserve per policy in force at
 // the start of year t (0-indexed, t=0 is issue, t=term is 0).
-func computeReserves(policy Policy, earned *rates.RateConverter, mort mortality.MortalityTable) []float64 {
+func computeReserves(policy Policy, earned *rates.RateConverter, mort MortalityView) []float64 {
 	term := policy.Term
 	age := policy.Age
 	sa := policy.SumAssured
@@ -261,7 +267,7 @@ func computeReserves(policy Policy, earned *rates.RateConverter, mort mortality.
 
 // nspTerm computes the net single premium for a term insurance:
 // NSP = SA * sum_{k=0}^{term-1} qx(age+k) * px(age, k) * v^(k+1)
-func nspTerm(age, term int, sa float64, disc *rates.RateConverter, mort mortality.MortalityTable) float64 {
+func nspTerm(age, term int, sa float64, disc *rates.RateConverter, mort MortalityView) float64 {
 	if age < 0 || term <= 0 || sa <= 0 {
 		return 0
 	}
@@ -277,7 +283,7 @@ func nspTerm(age, term int, sa float64, disc *rates.RateConverter, mort mortalit
 
 // annuityDueTerm computes the present value of an annuity-due:
 // ad = sum_{k=0}^{term-1} px(age, k) * v^k
-func annuityDueTerm(age, term int, amount float64, disc *rates.RateConverter, mort mortality.MortalityTable) float64 {
+func annuityDueTerm(age, term int, amount float64, disc *rates.RateConverter, mort MortalityView) float64 {
 	if age < 0 || term <= 0 || amount <= 0 {
 		return 0
 	}
