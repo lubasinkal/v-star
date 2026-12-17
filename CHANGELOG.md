@@ -1,73 +1,137 @@
 # Changelog
 
+All notable changes to v-star are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+Semantic Versioning. For future work, see the README and `docs/ARCHITECTURE.md`.
+For the current reproducible benchmark method, see the README.
+
 ## [Unreleased]
+
 ### Added
-- `mortality`: commutation functions (D, N, C, M), assurances, annuities, premiums, Woolhouse m-thly annuities
-- `mortality`: Gompertz, Makeham, de Moivre laws; `TableFromLaw`, `TableFromLx`
-- `mortality`: joint-life / last-survivor / reversionary annuities, select-and-ultimate tables
-- `claims`: chain-ladder and Bornhuetter–Ferguson reserving
-- `credibility`: limited-fluctuation and Bühlmann–Straub
-- CI matrix (Go 1.24/stable × Linux/macOS/Windows), golangci-lint config, community files
-### Removed
-- CLI (`cmd/v-star`) and the Zig port; v-star is now library-only
+
+- Deterministic benchmark fixture generator (`cmd/generate`, `internal/benchgen`)
+  and a five-run `benchstat` harness (`scripts/bench.sh`).
+- Package docs for every package and an architecture note with the dependency
+  graph and pre-1.0 API policy (`docs/ARCHITECTURE.md`).
+- Functional options for the optional HTTP server (`WithCacheSize`,
+  `WithTimeouts`), including a graceful-shutdown path that no longer races
+  server construction.
+- CSV fuzz coverage for field splitting and census streaming.
+
 ### Changed
-- Minimum Go version lowered to 1.24
 
+- CSV loading moved out of calculation packages: use `reader.LoadMortalityTable`
+  and `reader.StreamMortalityCSV`; `mortality` is now I/O-free.
+- `StreamCensusChunked` now delegates to `StreamCensus`, so limits, chunk sizes
+  and returned counts agree with row-by-row streaming.
+- `go.mod` still has no `require` lines; documentation now states this precisely.
+- Benchmarks report the operation actually measured; "valuation" claims were
+  replaced with named present-value, batch-PV, annuity, Monte Carlo and risk
+  measurements.
 
-Notable changes to v-star. For future plans, see [ROADMAP.md](./ROADMAP.md).
+### Fixed
+
+- `annuities.WholeLifeNSP` now includes the survival probability
+  `(t-1)p_x`; proven first with a failing test against commutation functions.
+- `reserves.NetPremiumReserve` now follows the prospective identity
+  `V_t = SA·A¹_{x+t:n-t} − P·ä_{x+t:n-t}` with `P = SA·A¹_{x:n}/ä_{x:n}`.
+  The old recurrence returned millions for a 100k policy; a failing test
+  against `ProspectiveReserve` was committed before the fix. The new
+  `NetPremiumReserveAt` accepts an explicit duration.
+- `reader` CSV parsing now handles quoted delimiters, chunk boundaries at line
+  starts, files without a trailing newline and pooled-buffer field lifetime;
+  px mortality columns are converted deterministically.
+- `server` HTTP table and examples cover `/profit` and `/valuation`; the cache
+  middleware no longer uses `net/http/httptest` in production code.
+- Stale CLI, Dockerfile and single-run benchmark claims were removed from the
+  README and project page.
+
+### Removed
+
+- Stale `docs/DESIGN.md` (an unrelated visual design document),
+  `docs/adr/API_FREEZE_AUDIT.md`, `ROADMAP.md` and a duplicate API client README.
+  The README is now the single user-facing source of truth.
+
+## [0.9.5] - 2026-05-29
+
+### Changed
+
+- Maintenance tag on the library-only tree; no exported API change.
 
 ## [0.9.0] - 2026-05-29
-- Server API: `POST /profit` endpoint, exported `Server.Handler()`, response caching, concurrency limiter
-- Deployment examples: Dockerfile, Fly.io / Railway config
+
+### Added
+
+- `POST /profit`, exported `Server.Handler()`, response caching and per-route
+  concurrency limits. Deployment examples shipped with this tag were later
+  removed from the tree.
 
 ## [0.8.0] - 2026-05-27
-- `pkg/profit` — profit testing / cashflow projection (profit signature, PV of profits, IRR, payback year)
-- Reserve methods interface (gross/net premium, prospective, retrospective)
-- `CensusSource` interface with 3 implementations
-- Unified `Record` type (replaces `JSONRecord`/`CSVRecord`)
-- `StreamCensusFromReader`, `Ex()`, `Lx()` on `MortalityTable`
-- Knowledge graph with `graphify` for codebase navigation
-- Multi-language API client examples (Python, R, JS, TS, cURL)
-- API freeze audit: 8 packages stable, public API locked
-- Performance: risk measures 1.4-1.8x faster, 800KB allocation eliminated
+
+### Added
+
+- `pkg/profit`, reserve methods, `CensusSource`, `StreamCensusFromReader`,
+  `Ex`/`Lx` on mortality tables, multi-language API client examples.
+
+### Changed
+
+- Unified `Record` type replaced `JSONRecord`/`CSVRecord` aliases (kept as
+  aliases). Performance figures published at this time were single-run
+  observations and are superseded by the current README benchmarks.
 
 ## [0.7.0] - 2026-05-01
-- Parallel Monte Carlo path generation (2.2x faster at 1M paths)
-- Version injected via `ldflags`
+
+### Added
+
+- Parallel Monte Carlo path generation and version injection via `ldflags`.
 
 ## [0.6.0] - 2026-04-24
-- Memory-mapped I/O for CSV parsing — 360M rows/sec throughput
-- Dynamic discount table for O(1) discount factor lookups
-- O(n) reserve recurrence formula (was O(n²))
-- Iterative Pow replacement, flat Monte Carlo buffers, O(1) mortality Px via precomputed lx
-- Present value: 22.8 → 2.6 ns/call. Whole life annuity: 2μs → 512 ns. MC 100k: 40ms → 27ms
+
+### Added
+
+- Memory-mapped CSV parsing, dynamic discount table, O(n) reserve recurrence,
+  flat Monte Carlo buffers and commutation functions. Historical throughput
+  numbers in this release were not reproducible from the current tree.
 
 ## [0.5.2] - 2026-04-20
-- Multiple decrement tables, Vasicek interest rate model
-- Confidence intervals on risk reports
-- HTTP API server with CORS, logging, graceful shutdown
-- Generic `WorkerPool[T any]` with context cancellation
-- Deferred annuity types, whole life/term/endowment NSP
-- CSV upload & export endpoints
+
+### Added
+
+- Multiple-decrement tables, Vasicek model, risk report confidence intervals,
+  HTTP API with CORS/logging/graceful shutdown, generic worker pool with
+  context support, deferred annuities and NSP helpers.
 
 ## [0.5.0] - 2026-04-18
-- Detailed CLI help with subcommand flags/examples
-- Python HTTP API client
+
+### Added
+
+- CLI help and Python API client (the CLI was removed in 0.9.x lineage).
 
 ## [0.4.0] - 2026-04-16
-- HTTP API server (`v-star serve`): `/value`, `/montecarlo`, `/convert-rate`, `/mortality`
-- Website documentation with API examples
+
+### Added
+
+- First HTTP API endpoints and website documentation.
 
 ## [0.3.0] - 2026-04-16
-- Full godoc coverage, `ExampleXXX` functions for pkg.go.dev
-- Fixed VaR 95% (now returns correct 95th percentile)
+
+### Added
+
+- godoc coverage and example tests.
+
+### Fixed
+
+- VaR 95% percentile calculation.
 
 ## [0.2.0] - 2026-03-27
-- Risk measures (VaR, CTE), full risk reports
-- Python bridge with Jupyter notebook
-- GitHub Actions CI
+
+### Added
+
+- Risk measures, full risk reports and GitHub Actions CI.
 
 ## [0.1.0] - 2026-01-01
-- Core actuarial engine: rates, annuities, reserves, mortality tables
-- Parallel CSV streaming (28M rows/sec), GBM Monte Carlo
-- CLI: read, montecarlo, bench
+
+### Added
+
+- Core rates, annuities, reserves and mortality tables, parallel CSV streaming
+  and the original CLI (all later replaced or removed).

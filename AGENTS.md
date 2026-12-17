@@ -1,18 +1,38 @@
-# AGENTS.md – v-star
+# AGENTS.md — v-star
 
-Zero-dependency actuarial engine. Go 1.26.1, stdlib only.
+Library-first actuarial engine in Go. Go 1.24+, Go standard library only, no
+runtime or test dependencies. The CLI was removed; an embeddable HTTP handler
+is optional.
 
-## Build
-`go build ./...` | `go test ./...` | `go fmt ./... && go vet ./...` (required before commits)
+## Commands
+
+`go build ./...`, `go vet ./...`, `go test ./...`, `go fmt ./...`.
+Required before committing: `go fmt ./... && go vet ./... && go test ./...`.
+Benchmarks: `scripts/bench.sh` (deterministic fixture; `REPS=10` for reported figures).
 
 ## Layout
-- `pkg/` — claims, credibility, rates, stochastic, mortality, annuities, reserves, risk, reader, writer, concurrency
-- `examples/` — quickstart, monte_carlo_risk, csv_valuation, python_bridge
+
+- `pkg/` — calculation packages plus `reader`, `writer`, `server`, `server/middleware`
+- `cmd/generate/` — deterministic benchmark CSV generator
+- `internal/benchgen/` — shared fixture generator
+- `examples/` — quickstart, monte_carlo_risk, csv_valuation, server, api-clients
+- `scripts/` — benchmark harnesses
+- `docs/ARCHITECTURE.md` — package DAG, design rules, pre-1.0 API policy
 
 ## Conventions
-- Go stdlib only. `go fmt` before commits. Table-driven tests, `1e-9` float tolerance.
-- Doc comments on exported symbols. Document math formulas in comments.
 
-## Graphify
-- Knowledge graph at `graphify-out/`. Invoke with `skill: "graphify"`.
-- After code edits: `graphify update .` (AST-only, no API cost).
+- Calculation packages stay free of file/network I/O and HTTP concerns; data
+  access lives in `reader` and `writer`, HTTP in optional `server`.
+- Accept small interfaces where useful, return concrete types. Optional config
+  uses functional options. Long-running APIs take a context.
+- Wrap errors with `fmt.Errorf("%w")` and export sentinels callers can test.
+- No global mutable state or init side effects. Document formulas in comments.
+- Table-driven tests, reference values or algebraic identities (`1e-9` where
+  exact), fuzzed CSV parsing, allocator metrics on hot paths.
+- Keep `go.mod` free of `require` unless a dependency is justified in writing.
+
+## Docs
+
+`README.md` is the user-facing source of truth. `CHANGELOG.md` records
+releases; `SECURITY.md` covers vulnerability reports. There is no graphify step
+and no generated knowledge graph in this repository.

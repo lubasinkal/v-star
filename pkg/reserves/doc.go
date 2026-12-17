@@ -3,7 +3,9 @@
 // # Net premium reserve
 //
 // NetPremiumReserve computes the theoretical net premium internally (ignoring
-// PolicySpec.Premium). The other reserve functions use PolicySpec.Premium.
+// PolicySpec.Premium) and returns the reserve at the end of the first policy
+// year. NetPremiumReserveAt takes an explicit valuation duration. The other
+// reserve functions use PolicySpec.Premium.
 //
 //	converter := rates.NewRateConverter(0.05)
 //	table, _ := reader.LoadMortalityTable("mortality.csv")
@@ -14,6 +16,7 @@
 //	    SumAssured: 100000,
 //	}
 //	npr := reserves.NetPremiumReserve(policy, converter, table)
+//	v5 := reserves.NetPremiumReserveAt(policy, 5, converter, table)
 //
 // # Gross premium reserve (includes expenses)
 //
