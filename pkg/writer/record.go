@@ -16,40 +16,37 @@ type Record struct {
 type JSONRecord = Record
 type CSVRecord = Record
 
-// RecordWriter defines an interface for writing valuation records.
-// Implementations include JSON and CSV formats.
+// RecordWriter is the consumer-facing interface for record sinks. Functions
+// that only need to write records should accept this small interface.
 type RecordWriter interface {
 	WriteRecord(Record) error
 	Close() error
 }
 
-// recordWriter wraps a format-specific writer implementation.
-type recordWriter struct {
+// StreamWriter is the concrete type returned by NewRecordWriter. It delegates
+// to a JSON or CSV writer chosen at runtime.
+type StreamWriter struct {
 	writeRecordFn func(Record) error
 	closeFn       func() error
 }
 
-func (w *recordWriter) WriteRecord(r Record) error { return w.writeRecordFn(r) }
-func (w *recordWriter) Close() error               { return w.closeFn() }
+// WriteRecord writes one record to the configured format.
+func (w *StreamWriter) WriteRecord(r Record) error { return w.writeRecordFn(r) }
 
-// NewRecordWriter creates a RecordWriter for the given format.
-// Supported formats: "json", "csv".
-func NewRecordWriter(w io.Writer, format string) *recordWriter {
+// Close finalises the output stream.
+func (w *StreamWriter) Close() error { return w.closeFn() }
+
+// NewRecordWriter creates a StreamWriter for the given format.
+// Supported formats: "json", "csv"; unknown formats use JSON.
+func NewRecordWriter(w io.Writer, format string) *StreamWriter {
 	switch format {
 	case "csv":
 		cw := NewCSVWriter(w)
-		return &recordWriter{
-			writeRecordFn: cw.WriteRecord,
-			closeFn:       cw.Close,
-		}
+		return &StreamWriter{writeRecordFn: cw.WriteRecord, closeFn: cw.Close}
 	default:
 		jw := NewJSONWriter(w)
-		return &recordWriter{
-			writeRecordFn: jw.WriteRecord,
-			closeFn:       jw.Close,
-		}
+		return &StreamWriter{writeRecordFn: jw.WriteRecord, closeFn: jw.Close}
 	}
 }
 
-// compile-time check: *recordWriter satisfies RecordWriter
-var _ RecordWriter = (*recordWriter)(nil)
+var _ RecordWriter = (*StreamWriter)(nil)
