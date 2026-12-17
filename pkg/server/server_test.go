@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -1197,6 +1199,44 @@ func TestValuationHandler_WrongMethod(t *testing.T) {
 
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestServer_WithRouteAndMiddleware(t *testing.T) {
+	custom := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+		w.Write([]byte("custom"))
+	})
+	tag := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Custom", "yes")
+			next.ServeHTTP(w, r)
+		})
+	}
+
+	srv := New(":0", WithRoute("GET /custom", custom), WithMiddleware(tag))
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/custom", nil))
+
+	if rec.Code != http.StatusTeapot || rec.Body.String() != "custom" {
+		t.Errorf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("X-Custom"); got != "yes" {
+		t.Errorf("X-Custom = %q, want yes", got)
+	}
+}
+
+func TestServer_WithLogger(t *testing.T) {
+	var buf bytes.Buffer
+	srv := New(":0", WithLogger(log.New(&buf, "", 0)))
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/health", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(buf.String(), "GET /health") {
+		t.Errorf("log = %q, want request line", buf.String())
 	}
 }
 

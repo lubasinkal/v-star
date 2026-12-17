@@ -19,6 +19,43 @@ const DefaultCacheSize = 1000
 // Option configures a Server. New applies options in order.
 type Option func(*Server)
 
+type customRoute struct {
+	pattern string
+	handler http.Handler
+}
+
+// WithRoute registers an additional route on every handler built by New.
+// Patterns follow net/http.ServeMux syntax. A pattern that collides with a
+// built-in route panics on registration, as ServeMux does.
+func WithRoute(pattern string, handler http.Handler) Option {
+	return func(s *Server) {
+		if pattern == "" || handler == nil {
+			return
+		}
+		s.customRoutes = append(s.customRoutes, customRoute{pattern: pattern, handler: handler})
+	}
+}
+
+// WithMiddleware appends middleware inside the built-in logging and CORS
+// stack. The first argument is outermost among the added components.
+func WithMiddleware(mw ...middleware.Middleware) Option {
+	return func(s *Server) {
+		for _, m := range mw {
+			if m != nil {
+				s.extraMiddleware = append(s.extraMiddleware, m)
+			}
+		}
+	}
+}
+
+// WithLogger sets the logger used by request-logging middleware. A nil logger
+// selects log.Default().
+func WithLogger(logger *log.Logger) Option {
+	return func(s *Server) {
+		s.logger = logger
+	}
+}
+
 // WithCacheSize sets the maximum number of cached responses per endpoint.
 // Non-positive values select DefaultCacheSize.
 func WithCacheSize(size int) Option {
@@ -41,12 +78,15 @@ func WithTimeouts(read, write, idle time.Duration) Option {
 // Server holds the HTTP server configuration and routes. Embedded callers
 // normally use Handler and own their own http.Server.
 type Server struct {
-	addr         string
-	server       *http.Server
-	cacheSize    int
-	readTimeout  time.Duration
-	writeTimeout time.Duration
-	idleTimeout  time.Duration
+	addr            string
+	server          *http.Server
+	cacheSize       int
+	readTimeout     time.Duration
+	writeTimeout    time.Duration
+	idleTimeout     time.Duration
+	customRoutes    []customRoute
+	extraMiddleware []middleware.Middleware
+	logger          *log.Logger
 }
 
 // New creates a Server configured to listen on addr.
@@ -57,6 +97,7 @@ func New(addr string, opts ...Option) *Server {
 		readTimeout:  30 * time.Second,
 		writeTimeout: 30 * time.Second,
 		idleTimeout:  60 * time.Second,
+		logger:       log.Default(),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -82,7 +123,15 @@ func (s *Server) routes() http.Handler {
 	s.handle(mux, "POST /reserve", s.reserveHandler, 4*cpu, true)
 	s.handle(mux, "POST /profit", s.profitHandler, 4*cpu, true)
 	s.handle(mux, "POST /valuation", s.valuationHandler, 4*cpu, true)
-	return middleware.CreateStack(middleware.Logging, middleware.CORS)(mux)
+	for _, route := range s.customRoutes {
+		mux.Handle(route.pattern, route.handler)
+	}
+
+	stack := append([]middleware.Middleware{
+		middleware.LoggingWith(s.logger),
+		middleware.CORS,
+	}, s.extraMiddleware...)
+	return middleware.CreateStack(stack...)(mux)
 }
 
 // handle registers a route with a per-route concurrency limiter and optional
