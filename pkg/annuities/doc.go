@@ -27,6 +27,10 @@
 //	// Quick approximation (no mortality table)
 //	approx := annuities.ApproxWholeLifeImmediate(65, 30, 1000, 0.05, mort)
 //
+// The calculator accepts the small MortalityView interface, so a custom
+// survival model or test double works without implementing every method on
+// mortality.MortalityTable.
+//
 // # ContingencyCalculator interface
 //
 // Implement ContingencyCalculator to provide alternative methods

@@ -13,6 +13,12 @@
 //	v := converter.V()          // 1/(1+0.05) = 0.952381
 //	v10 := converter.Discount(10) // v^10 = 0.613913
 //
+// Supply your own curve without defining a type:
+//
+//	curve := rates.NewDiscountFunc(func(t int) float64 {
+//	    return math.Exp(-0.05 * float64(t))
+//	})
+//
 // # V-star factor (premiums growing at rate j, discounted at rate i)
 //
 //	converter := rates.NewRateConverter(0.05)

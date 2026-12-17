@@ -6,6 +6,9 @@
 //	srv := server.New(":8080", server.WithCacheSize(500))
 //	http.ListenAndServe(":8080", srv.Handler())
 //
+// Use WithRoute, WithMiddleware and WithLogger to host your own endpoints and
+// cross-cutting behaviour around the built-in routes.
+//
 // For a standalone process, StartWithGracefulShutdown handles SIGINT/SIGTERM.
 // Endpoints: GET /health and POST /value, /simulate, /annuity, /reserve,
 // /profit, /valuation. All request and response bodies are JSON.

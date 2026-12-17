@@ -12,4 +12,7 @@
 //	}
 //	policy := profit.Policy{Age: 30, Term: 20, SumAssured: 100000, Premium: 5000}
 //	results := profit.Run(policy, assumptions)
+//
+// To own the projection instead, implement CashflowModel and call RunModel;
+// Run is the default model expressed through that same seam.
 package profit

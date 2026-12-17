@@ -13,6 +13,12 @@
 //
 //	table, err := reader.LoadMortalityTable("mortality.csv")
 //
+// # Supply a custom qx law
+//
+//	mort, err := mortality.NewFuncTable("my-law", 110, func(age int) float64 {
+//	    return math.Min(0.5, 0.0005*math.Exp(0.07*float64(age)))
+//	})
+//
 // # Query survival probabilities
 //
 //	qx := table.Qx(30)       // probability of death between age 30 and 31

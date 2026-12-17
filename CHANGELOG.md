@@ -17,6 +17,11 @@ For the current reproducible benchmark method, see the README.
   `WithTimeouts`), including a graceful-shutdown path that no longer races
   server construction.
 - CSV fuzz coverage for field splitting and census streaming.
+- Extension seams: `rates.NewDiscountFunc`, `mortality.NewFuncTable`,
+  consumer-owned `MortalityView`/`CommutationSource` interfaces,
+  `profit.CashflowModel` with `RunModel`, context-aware census streaming,
+  and server options for custom routes, middleware and loggers.
+- Runnable composition example: `examples/custom_workflow`.
 
 ### Changed
 
@@ -24,6 +29,8 @@ For the current reproducible benchmark method, see the README.
   and `reader.StreamMortalityCSV`; `mortality` is now I/O-free.
 - `StreamCensusChunked` now delegates to `StreamCensus`, so limits, chunk sizes
   and returned counts agree with row-by-row streaming.
+- `profit.Run` now builds the default cashflow model and delegates to
+  `profit.RunModel`; existing results are unchanged.
 - `go.mod` still has no `require` lines; documentation now states this precisely.
 - Benchmarks report the operation actually measured; "valuation" claims were
   replaced with named present-value, batch-PV, annuity, Monte Carlo and risk

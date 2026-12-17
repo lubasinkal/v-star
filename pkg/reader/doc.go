@@ -50,6 +50,12 @@
 //	        fmt.Println(rec.Age, rec.SumAssured)
 //	    })
 //
+// For cancellable pipelines, use the context-aware variants; callbacks may
+// return an error and stop further callbacks:
+//
+//	reader.StreamCensusContext(ctx, "policies.csv", opts,
+//	    func(rec reader.CensusRecord) error { return sink.Write(ctx, rec) })
+//
 // # CensusSource — abstract over where census data comes from
 //
 // The same function can accept a CensusSource parameter and work with

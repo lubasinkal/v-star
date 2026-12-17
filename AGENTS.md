@@ -15,7 +15,7 @@ Benchmarks: `scripts/bench.sh` (deterministic fixture; `REPS=10` for reported fi
 - `pkg/` — calculation packages plus `reader`, `writer`, `server`, `server/middleware`
 - `cmd/generate/` — deterministic benchmark CSV generator
 - `internal/benchgen/` — shared fixture generator
-- `examples/` — quickstart, monte_carlo_risk, csv_valuation, server, api-clients
+- `examples/` — quickstart, monte_carlo_risk, csv_valuation, server, custom_workflow, api-clients
 - `scripts/` — benchmark harnesses
 - `docs/ARCHITECTURE.md` — package DAG, design rules, pre-1.0 API policy
 

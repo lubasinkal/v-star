@@ -54,6 +54,26 @@ embeddable: `server.New(addr, opts...).Handler()` is an ordinary `http.Handler`.
   is per `RateConverter` instance; callers sharing one across goroutines
   should precompute terms with `NewRateConverter`.
 
+## Extension seams
+
+Users compose their own code with explicit, small contracts; there is no global
+registry, reflection or required base type.
+
+- `rates.NewDiscountFunc` adapts a `func(int) float64` to `DiscountFactor`.
+- `mortality.NewFuncTable` samples a user-owned `qx(age)` function once and
+  returns an immutable `Table`.
+- Consumer-owned views: `annuities.MortalityView`, `reserves.MortalityView`,
+  `profit.MortalityView` and `mortality.CommutationSource` require only the
+  methods each calculation actually uses.
+- `profit.CashflowModel` + `profit.RunModel` let users own the projection;
+  `profit.Run` is the default model expressed through the same seam.
+- `reader.StreamCensusContext` and `StreamCensusFromReaderContext` propagate
+  cancellation and callback errors into user pipelines.
+- `server.WithRoute`, `WithMiddleware` and `WithLogger` let users host their
+  own endpoints and cross-cutting behaviour around built-in routes.
+
+The complete composition example is `examples/custom_workflow/main.go`.
+
 ## Pre-1.0 API policy
 
 - Stable: package paths and the primary API shown in `README.md` (`New*` *

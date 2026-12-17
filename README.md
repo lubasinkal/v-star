@@ -106,6 +106,27 @@ read-only; resident pages belong to the OS page cache, not the Go heap.
 they must outlive it. `px` columns are cumulative survival probabilities
 (`l_x/l_0`), not one-year `p_x` values.
 
+## Extending v-star
+
+The intended usage is **your code around small v-star seams**, not a plugin
+registry. There is no global mutable state and nothing to register. Complete
+runnable example: `go run ./examples/custom_workflow`.
+
+| You want to supply | Use |
+|---|---|
+| A custom discount curve | `rates.NewDiscountFunc` or any `rates.DiscountFactor` |
+| A custom mortality law | `mortality.NewFuncTable` or any small package `MortalityView` |
+| A custom stochastic model | Implement `stochastic.PathGenerator` |
+| A custom projection/cashflow engine | Implement `profit.CashflowModel` and call `profit.RunModel` |
+| A cancellable census pipeline | `reader.StreamCensusContext` / `StreamCensusFromReaderContext` |
+| Custom census sources or sinks | `reader.CensusSource` / `writer.RecordWriter` |
+| Custom HTTP endpoints or middleware | `server.WithRoute`, `WithMiddleware`, `WithLogger` |
+
+`profit.Run`, `annuities.NewAnnuityCalculator`, `mortality.NewCommutation` and
+the reserve functions all accept small consumer-owned views, so a test double
+or your own type works without wrapping a framework base class. See
+[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the rules.
+
 ## Benchmarks
 
 Measured on this runner: Linux/arm64, 2× Neoverse-N1 vCPUs, Go 1.27.4,
